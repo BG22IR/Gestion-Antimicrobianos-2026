@@ -15,6 +15,7 @@ Public Class Form1
     ' =========================================================
     ' Al hacerla PUBLIC SHARED, todas tus demás ventanas podrán leer esta misma ruta
     Public Shared cadenaConexion As String = ""
+    Public Shared carpetaDatos As String = "C:\Gestion de Antimicrobianos"
 
     ' Paleta de colores suaves modernos
     Private ReadOnly ColorPrimario As Drawing.Color = Drawing.Color.FromArgb(37, 99, 235)
@@ -133,21 +134,26 @@ Public Class Form1
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         ' --- LÓGICA DE RUTA CON RESPALDO SI NO HAY PERMISOS EN C:\ ---
-        Dim carpetaApp As String = "C:\Gestion de Antimicrobianos"
+        carpetaDatos = "C:\Gestion de Antimicrobianos"
 
         Try
-            If Not IO.Directory.Exists(carpetaApp) Then
-                IO.Directory.CreateDirectory(carpetaApp)
+            If Not IO.Directory.Exists(carpetaDatos) Then
+                IO.Directory.CreateDirectory(carpetaDatos)
             End If
+            Dim archivoPrueba As String = IO.Path.Combine(carpetaDatos, ".permiso_tmp")
+            IO.File.WriteAllText(archivoPrueba, "ok")
+            IO.File.Delete(archivoPrueba)
         Catch ex As Exception
-            carpetaApp = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gestion de Antimicrobianos")
-            IO.Directory.CreateDirectory(carpetaApp)
+            carpetaDatos = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gestion de Antimicrobianos")
+            If Not IO.Directory.Exists(carpetaDatos) Then
+                IO.Directory.CreateDirectory(carpetaDatos)
+            End If
             MessageBox.Show("No se pudo escribir en C:\Gestion de Antimicrobianos." & vbCrLf &
-                            "Se usará la ruta alternativa:" & vbCrLf & carpetaApp,
+                            "Se usará la ruta alternativa:" & vbCrLf & carpetaDatos,
                             "Aviso de Permisos", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
 
-        Dim rutaBaseDatos As String = IO.Path.Combine(carpetaApp, "BaseDatos.db")
+        Dim rutaBaseDatos As String = IO.Path.Combine(carpetaDatos, "BaseDatos.db")
         cadenaConexion = "Data Source=" & rutaBaseDatos & ";Version=3;Journal Mode=WAL;"
         ' -------------------------------------------------------------
 
@@ -679,25 +685,25 @@ Public Class Form1
         btnGuardarConfig.Text = "💾 Guardar Datos de la Farmacia"
         btnGuardarConfig.Location = New Point(35, 255)
         btnGuardarConfig.Size = New Size(400, 42)
-        btnGuardarConfig.Font = New Drawing.Font("Segoe UI", 10.5F, Drawing.FontStyle.Bold)
+        btnGuardarConfig.Font = New Drawing.Font("Segoe UI", 10.5F, FontStyle.Bold)
         EstilizarBotonSuave(btnGuardarConfig, 12, ColorPrimario, ColorPrimarioHover, Drawing.Color.White)
 
         btnGestionUsuarios.Text = "👥 Administrar Usuarios y Permisos"
         btnGestionUsuarios.Location = New Point(35, 305)
         btnGestionUsuarios.Size = New Size(400, 42)
-        btnGestionUsuarios.Font = New Drawing.Font("Segoe UI", 10.5F, Drawing.FontStyle.Bold)
+        btnGestionUsuarios.Font = New Drawing.Font("Segoe UI", 10.5F, FontStyle.Bold)
         EstilizarBotonSuave(btnGestionUsuarios, 12, ColorOscuro, ColorOscuroHover, Drawing.Color.White)
 
         btnRespaldarBD.Text = "📦 Crear Respaldo de BD"
         btnRespaldarBD.Location = New Point(35, 355)
         btnRespaldarBD.Size = New Size(195, 42)
-        btnRespaldarBD.Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Bold)
+        btnRespaldarBD.Font = New Drawing.Font("Segoe UI", 9.5F, FontStyle.Bold)
         EstilizarBotonSuave(btnRespaldarBD, 12, ColorExito, ColorExitoHover, Drawing.Color.White)
 
         btnRestaurarBD.Text = "♻ Restaurar Respaldo"
         btnRestaurarBD.Location = New Point(240, 355)
         btnRestaurarBD.Size = New Size(195, 42)
-        btnRestaurarBD.Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Bold)
+        btnRestaurarBD.Font = New Drawing.Font("Segoe UI", 9.5F, FontStyle.Bold)
         EstilizarBotonSuave(btnRestaurarBD, 12, ColorPeligro, ColorPeligroHover, Drawing.Color.White)
 
         panelConfig.Controls.Add(lblTitulo)
@@ -735,11 +741,19 @@ Public Class Form1
 
                     Dim rutaLogo As String = lector("RutaLogo").ToString()
                     If File.Exists(rutaLogo) Then
-                        Dim img As Image = Image.FromFile(rutaLogo)
-                        picLogoConfig.Image = New Bitmap(img)
-                        picLogoInicio.Image = New Bitmap(img)
-                        picLogoConfig.Tag = rutaLogo
-                        img.Dispose()
+                        Try
+                            Using fs As New FileStream(rutaLogo, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
+                                  img As Image = Image.FromStream(fs)
+                                Dim viejaCfg As Image = picLogoConfig.Image
+                                Dim viejaIni As Image = picLogoInicio.Image
+                                picLogoConfig.Image = New Bitmap(img)
+                                picLogoInicio.Image = New Bitmap(img)
+                                If viejaCfg IsNot Nothing Then viejaCfg.Dispose()
+                                If viejaIni IsNot Nothing Then viejaIni.Dispose()
+                                picLogoConfig.Tag = rutaLogo
+                            End Using
+                        Catch
+                        End Try
                     End If
                 End If
             End Using
@@ -751,20 +765,27 @@ Public Class Form1
         dialog.Filter = "Archivos de Imagen|*.jpg;*.jpeg;*.png;*.bmp"
         If dialog.ShowDialog(Me) = DialogResult.OK Then
             Try
-                ' --- RUTA EN C:\ ---
-                Dim carpetaDestino As String = Path.Combine("C:\Gestion de Antimicrobianos", "Recursos")
+                ' --- USA LA MISMA CARPETA DE DATOS (CON RESPALDO EN LOCALAPPDATA) ---
+                Dim carpetaDestino As String = Path.Combine(carpetaDatos, "Recursos")
 
                 If Not Directory.Exists(carpetaDestino) Then
                     Directory.CreateDirectory(carpetaDestino)
                 End If
 
                 Dim rutaFinal As String = Path.Combine(carpetaDestino, "LogoFarmacia" & Path.GetExtension(dialog.FileName))
-                File.Copy(dialog.FileName, rutaFinal, True)
+                If Not String.Equals(Path.GetFullPath(dialog.FileName), Path.GetFullPath(rutaFinal), StringComparison.OrdinalIgnoreCase) Then
+                    File.Copy(dialog.FileName, rutaFinal, True)
+                End If
 
-                Dim img As Image = Image.FromFile(rutaFinal)
-                picLogoConfig.Image = New Bitmap(img)
-                picLogoInicio.Image = New Bitmap(img)
-                img.Dispose()
+                Using fs As New FileStream(rutaFinal, FileMode.Open, FileAccess.Read, FileShare.ReadWrite),
+                      img As Image = Image.FromStream(fs)
+                    Dim viejaCfg As Image = picLogoConfig.Image
+                    Dim viejaIni As Image = picLogoInicio.Image
+                    picLogoConfig.Image = New Bitmap(img)
+                    picLogoInicio.Image = New Bitmap(img)
+                    If viejaCfg IsNot Nothing Then viejaCfg.Dispose()
+                    If viejaIni IsNot Nothing Then viejaIni.Dispose()
+                End Using
 
                 picLogoConfig.Tag = rutaFinal
             Catch ex As Exception
@@ -849,6 +870,7 @@ Public Class Form1
 
             If confirmacion = DialogResult.Yes Then
                 Try
+                    SQLiteConnection.ClearAllPools()
                     Using conOrigen As New SQLiteConnection("Data Source=" & ofd.FileName & ";Version=3;")
                         Using conDestino As New SQLiteConnection(cadenaConexion)
                             conOrigen.Open()
@@ -856,6 +878,7 @@ Public Class Form1
                             conOrigen.BackupDatabase(conDestino, "main", "main", -1, Nothing, 0)
                         End Using
                     End Using
+                    SQLiteConnection.ClearAllPools()
 
                     CargarConfiguracionActual()
                     MessageBox.Show("¡Base de datos restaurada correctamente en un solo paso!", "Restauración Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information)
@@ -1130,7 +1153,7 @@ Public Class Form1
     End Sub
 
     Private Sub DataGridView1_CellPainting(sender As Object, e As DataGridViewCellPaintingEventArgs) Handles DataGridView1.CellPainting
-        If e.RowIndex < 0 Then Return
+        If e.RowIndex < 0 OrElse e.ColumnIndex < 0 Then Return
 
         ' 1. Badges nítidos y vectoriales para AWaRe
         If DataGridView1.Columns(e.ColumnIndex).Name = "AWARE" AndAlso e.Value IsNot Nothing Then
@@ -1173,9 +1196,9 @@ Public Class Form1
                 End Using
             End Using
 
-            Dim fuenteBadge As New Font("Segoe UI", 8.5F, FontStyle.Bold)
-            Dim sf As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
-            Using brushTxt As New SolidBrush(colorTexto)
+            Using fuenteBadge As New Font("Segoe UI", 8.5F, FontStyle.Bold),
+                  sf As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center},
+                  brushTxt As New SolidBrush(colorTexto)
                 g.DrawString(valor, fuenteBadge, brushTxt, rectBadge, sf)
             End Using
 
@@ -1206,9 +1229,9 @@ Public Class Form1
             End Using
 
             Dim textoBtn As String = If(DataGridView1.Columns.Contains("Surtido"), "✖ Revertir", "✖ Eliminar")
-            Dim fBtn As New Font("Segoe UI", 8.5F, FontStyle.Bold)
-            Dim sfBtn As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
-            Using brushTexto As New SolidBrush(Drawing.Color.FromArgb(220, 38, 38))
+            Using fBtn As New Font("Segoe UI", 8.5F, FontStyle.Bold),
+                  sfBtn As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center},
+                  brushTexto As New SolidBrush(Drawing.Color.FromArgb(220, 38, 38))
                 g.DrawString(textoBtn, fBtn, brushTexto, rectBtn, sfBtn)
             End Using
 
@@ -1317,7 +1340,7 @@ Public Class Form1
             .Text = "Detalle de Salidas por Medicamento y Clasificación:",
             .Dock = DockStyle.Fill,
             .TextAlign = ContentAlignment.BottomLeft,
-            .Font = New Drawing.Font("Segoe UI", 11.0F, Drawing.FontStyle.Bold),
+            .Font = New Drawing.Font("Segoe UI", 11.0F, FontStyle.Bold),
             .ForeColor = Drawing.Color.FromArgb(30, 41, 59)
         }
 
@@ -1549,81 +1572,96 @@ Public Class Form1
         Dim xInicio As Integer = 30
         Dim yBarra As Integer = 40
 
-        Dim fuenteTit As New Font("Segoe UI", 10.0F, FontStyle.Bold)
-        Dim fuenteTexto As New Font("Segoe UI", 8.5F, FontStyle.Bold)
-        Dim fuenteLeyenda As New Font("Segoe UI", 8.5F, FontStyle.Regular)
+        Using fuenteTit As New Font("Segoe UI", 10.0F, FontStyle.Bold),
+              fuenteTexto As New Font("Segoe UI", 8.5F, FontStyle.Bold),
+              fuenteLeyenda As New Font("Segoe UI", 8.5F, FontStyle.Regular)
 
-        g.DrawString("Distribución Porcentual del Consumo de Antibióticos:", fuenteTit, Brushes.Black, xInicio, 12)
+            g.DrawString("Distribución Porcentual del Consumo de Antibióticos:", fuenteTit, Brushes.Black, xInicio, 12)
 
-        If totalAware = 0 Then
-            g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)), xInicio, yBarra, anchoGrafico, altoBarra)
-            g.DrawString("Sin registros de salidas para el periodo seleccionado.", fuenteLeyenda, Brushes.Gray, xInicio + 15, yBarra + 8)
-            Return
-        End If
+            If totalAware = 0 Then
+                Using brushVacio As New SolidBrush(Drawing.Color.FromArgb(241, 245, 249))
+                    g.FillRectangle(brushVacio, xInicio, yBarra, anchoGrafico, altoBarra)
+                End Using
+                g.DrawString("Sin registros de salidas para el periodo seleccionado.", fuenteLeyenda, Brushes.Gray, xInicio + 15, yBarra + 8)
+                Return
+            End If
 
-        Dim pctAcc As Double = (cantAcceso / totalAware)
-        Dim pctVig As Double = (cantVigilancia / totalAware)
-        Dim pctRes As Double = (cantReserva / totalAware)
+            Dim pctAcc As Double = (cantAcceso / totalAware)
+            Dim pctVig As Double = (cantVigilancia / totalAware)
+            Dim pctRes As Double = (cantReserva / totalAware)
+            Dim pctOtros As Double = (cantOtros / totalAware)
 
-        Dim wAcc As Integer = CInt(anchoGrafico * pctAcc)
-        Dim wVig As Integer = CInt(anchoGrafico * pctVig)
-        Dim wRes As Integer = anchoGrafico - wAcc - wVig
-        If wRes < 0 Then
-            wRes = 0
-        End If
+            Dim wAcc As Integer = CInt(anchoGrafico * pctAcc)
+            Dim wVig As Integer = CInt(anchoGrafico * pctVig)
+            Dim wRes As Integer = CInt(anchoGrafico * pctRes)
+            Dim wOtros As Integer = CInt(anchoGrafico * pctOtros)
 
-        Dim rectAcc As New Rectangle(xInicio, yBarra, wAcc, altoBarra)
-        Dim rectVig As New Rectangle(xInicio + wAcc, yBarra, wVig, altoBarra)
-        Dim rectRes As New Rectangle(xInicio + wAcc + wVig, yBarra, wRes, altoBarra)
+            Dim diffW As Integer = anchoGrafico - (wAcc + wVig + wRes + wOtros)
+            If diffW <> 0 Then
+                If cantOtros > 0 Then
+                    wOtros = Math.Max(0, wOtros + diffW)
+                ElseIf cantReserva > 0 Then
+                    wRes = Math.Max(0, wRes + diffW)
+                ElseIf cantVigilancia > 0 Then
+                    wVig = Math.Max(0, wVig + diffW)
+                ElseIf cantAcceso > 0 Then
+                    wAcc = Math.Max(0, wAcc + diffW)
+                End If
+            End If
 
-        Dim brushAcc As New SolidBrush(ColorExito)
-        Dim brushVig As New SolidBrush(ColorAlerta)
-        Dim brushRes As New SolidBrush(Drawing.Color.FromArgb(220, 38, 38))
+            Dim rectAcc As New Rectangle(xInicio, yBarra, wAcc, altoBarra)
+            Dim rectVig As New Rectangle(xInicio + wAcc, yBarra, wVig, altoBarra)
+            Dim rectRes As New Rectangle(xInicio + wAcc + wVig, yBarra, wRes, altoBarra)
+            Dim rectOtros As New Rectangle(xInicio + wAcc + wVig + wRes, yBarra, wOtros, altoBarra)
 
-        If wAcc > 0 Then
-            g.FillRectangle(brushAcc, rectAcc)
-        End If
-        If wVig > 0 Then
-            g.FillRectangle(brushVig, rectVig)
-        End If
-        If wRes > 0 Then
-            g.FillRectangle(brushRes, rectRes)
-        End If
+            Using brushAcc As New SolidBrush(ColorExito),
+                  brushVig As New SolidBrush(ColorAlerta),
+                  brushRes As New SolidBrush(Drawing.Color.FromArgb(220, 38, 38)),
+                  brushOtros As New SolidBrush(Drawing.Color.FromArgb(148, 163, 184)),
+                  formatCentro As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
 
-        Dim formatCentro As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
-        If wAcc > 40 Then
-            g.DrawString((pctAcc * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectAcc, formatCentro)
-        End If
-        If wVig > 40 Then
-            g.DrawString((pctVig * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectVig, formatCentro)
-        End If
-        If wRes > 40 Then
-            g.DrawString((pctRes * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectRes, formatCentro)
-        End If
+                If wAcc > 0 Then g.FillRectangle(brushAcc, rectAcc)
+                If wVig > 0 Then g.FillRectangle(brushVig, rectVig)
+                If wRes > 0 Then g.FillRectangle(brushRes, rectRes)
+                If wOtros > 0 Then g.FillRectangle(brushOtros, rectOtros)
 
-        Dim xMeta60 As Integer = xInicio + CInt(anchoGrafico * 0.6)
-        Using penMeta As New Pen(Drawing.Color.FromArgb(37, 99, 235), 2) With {.DashStyle = DashStyle.Dash}
-            g.DrawLine(penMeta, xMeta60, yBarra - 6, xMeta60, yBarra + altoBarra + 6)
+                If wAcc > 40 Then g.DrawString((pctAcc * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectAcc, formatCentro)
+                If wVig > 40 Then g.DrawString((pctVig * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectVig, formatCentro)
+                If wRes > 40 Then g.DrawString((pctRes * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectRes, formatCentro)
+                If wOtros > 40 Then g.DrawString((pctOtros * 100).ToString("0") & "%", fuenteTexto, Brushes.White, rectOtros, formatCentro)
+
+                Dim xMeta60 As Integer = xInicio + CInt(anchoGrafico * 0.6)
+                Using penMeta As New Pen(Drawing.Color.DarkBlue, 2) With {.DashStyle = DashStyle.Dash}
+                    g.DrawLine(penMeta, xMeta60, yBarra - 6, xMeta60, yBarra + altoBarra + 6)
+                End Using
+                g.DrawString("Meta OMS (≥60%)", fuenteTexto, Brushes.DarkBlue, xMeta60 - 45, yBarra - 18)
+
+                Dim yLeyenda As Integer = yBarra + altoBarra + 12
+                g.FillRectangle(brushAcc, xInicio, yLeyenda + 2, 12, 12)
+                g.DrawString("Acceso (" & (pctAcc * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 18, yLeyenda)
+
+                g.FillRectangle(brushVig, xInicio + 150, yLeyenda + 2, 12, 12)
+                g.DrawString("Vigilancia (" & (pctVig * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 168, yLeyenda)
+
+                g.FillRectangle(brushRes, xInicio + 310, yLeyenda + 2, 12, 12)
+                g.DrawString("Reserva (" & (pctRes * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 328, yLeyenda)
+
+                If cantOtros > 0 Then
+                    g.FillRectangle(brushOtros, xInicio + 465, yLeyenda + 2, 12, 12)
+                    g.DrawString("No asignado (" & (pctOtros * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 483, yLeyenda)
+                End If
+            End Using
         End Using
-        g.DrawString("Meta OMS (≥60%)", fuenteTexto, Brushes.DarkBlue, xMeta60 - 45, yBarra - 18)
-
-        Dim yLeyenda As Integer = yBarra + altoBarra + 12
-        g.FillRectangle(brushAcc, xInicio, yLeyenda + 2, 12, 12)
-        g.DrawString("Acceso (" & (pctAcc * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 18, yLeyenda)
-
-        g.FillRectangle(brushVig, xInicio + 150, yLeyenda + 2, 12, 12)
-        g.DrawString("Vigilancia (" & (pctVig * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 168, yLeyenda)
-
-        g.FillRectangle(brushRes, xInicio + 310, yLeyenda + 2, 12, 12)
-        g.DrawString("Reserva (" & (pctRes * 100).ToString("0.0") & "%)", fuenteLeyenda, Brushes.Black, xInicio + 328, yLeyenda)
     End Sub
 
 
     ' =========================================================
-    ' 11. MOTOR DE IMPRESIÓN DEL INFORME AWARE (OFICIAL Y NÍTIDO)
+    ' 11. MOTOR DE IMPRESIÓN DEL INFORME AWARE (OFICIAL Y PAGINADO)
     ' =========================================================
+    Private indiceImpresionAware As Integer = 0
+
     Private Sub btnImprimirAware_Click(sender As Object, e As EventArgs) Handles btnImprimirAware.Click
-        If totalAware = 0 Then
+        If totalAware = 0 OrElse dtDetalleAwareSource Is Nothing OrElse dtDetalleAwareSource.Rows.Count = 0 Then
             MessageBox.Show("No hay datos de dispensación para el periodo seleccionado.", "Sin datos", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
@@ -1638,6 +1676,7 @@ Public Class Form1
 
     Private Sub docImprimirAware_BeginPrint(sender As Object, e As PrintEventArgs) Handles docImprimirAware.BeginPrint
         numPaginaReporte = 0
+        indiceImpresionAware = 0
     End Sub
 
     Private Sub docImprimirAware_PrintPage(sender As Object, e As PrintPageEventArgs) Handles docImprimirAware.PrintPage
@@ -1649,184 +1688,228 @@ Public Class Form1
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
         g.InterpolationMode = InterpolationMode.HighQualityBicubic
 
-        Dim fTitulo As New Font("Segoe UI", 13.5F, FontStyle.Bold)
-        Dim fSub As New Font("Segoe UI", 9.0F, FontStyle.Regular)
-        Dim fSubBold As New Font("Segoe UI", 9.0F, FontStyle.Bold)
-        Dim fKpiTit As New Font("Segoe UI", 8.5F, FontStyle.Bold)
-        Dim fKpiNum As New Font("Segoe UI", 12.0F, FontStyle.Bold)
-        Dim fTablaHeader As New Font("Segoe UI", 8.5F, FontStyle.Bold)
-        Dim fTabla As New Font("Segoe UI", 8.5F, FontStyle.Regular)
-        Dim brochaNegra As New SolidBrush(Drawing.Color.FromArgb(15, 23, 42))
-
         Dim margenIzq As Integer = 50
         Dim margenDer As Integer = e.PageBounds.Width - 50
         Dim anchoDisp As Integer = margenDer - margenIzq
+        Dim limiteInferiorTabla As Integer = e.PageBounds.Height - 125
         Dim Y As Integer = 45
-
-        Dim xHeaderAware As Integer = margenIzq
-        If picLogoConfig.Image IsNot Nothing Then
-            Dim rectLogoAware As Rectangle = CalcularRectanguloProporcional(picLogoConfig.Image, margenIzq, Y, 105, 75)
-            g.DrawImage(picLogoConfig.Image, rectLogoAware)
-            xHeaderAware = margenIzq + rectLogoAware.Width + 15
-        End If
 
         Dim nomFarmaciaReporte As String = If(txtNomFarmacia.Text.Trim() <> "", txtNomFarmacia.Text.Trim().ToUpper(), "NOMBRE DE LA FARMACIA")
         Dim dirFarmaciaReporte As String = If(txtDireccion.Text.Trim() <> "", txtDireccion.Text.Trim(), "Dirección no registrada")
         Dim respFarmaciaReporte As String = If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim(), "No asignado")
-
-        g.DrawString(nomFarmaciaReporte, fTitulo, brochaNegra, xHeaderAware, Y)
-        g.DrawString(dirFarmaciaReporte, fSub, brochaNegra, xHeaderAware, Y + 22)
-        g.DrawString("Responsable Sanitario: " & respFarmaciaReporte, fSubBold, brochaNegra, xHeaderAware, Y + 38)
-        g.DrawString("INFORME DE USO RACIONAL Y CLASIFICACIÓN AWaRe (OMS)", fSubBold, New SolidBrush(ColorPrimario), xHeaderAware, Y + 56)
-
         Dim periodoStr As String = If(cmbMesAware.Text = "TODOS", "Todo el Año " & txtAnioAware.Text, "Mes: " & cmbMesAware.Text & " / " & txtAnioAware.Text)
-        g.DrawString("Periodo Evaluado: " & periodoStr & " | Fecha de Emisión: " & DateTime.Now.ToString("dd/MM/yyyy HH:mm"), fSub, brochaNegra, xHeaderAware, Y + 72)
 
-        Y += 95
-        g.DrawLine(New Pen(Drawing.Color.FromArgb(148, 163, 184), 1.2F), margenIzq, Y, margenDer, Y)
-        Y += 15
+        Using fTitulo As New Font("Segoe UI", 13.5F, FontStyle.Bold),
+              fSub As New Font("Segoe UI", 9.0F, FontStyle.Regular),
+              fSubBold As New Font("Segoe UI", 9.0F, FontStyle.Bold),
+              fKpiTit As New Font("Segoe UI", 8.5F, FontStyle.Bold),
+              fKpiNum As New Font("Segoe UI", 12.0F, FontStyle.Bold),
+              fTablaHeader As New Font("Segoe UI", 8.5F, FontStyle.Bold),
+              fTabla As New Font("Segoe UI", 8.5F, FontStyle.Regular),
+              brochaNegra As New SolidBrush(Drawing.Color.FromArgb(15, 23, 42)),
+              brochaPrimario As New SolidBrush(ColorPrimario),
+              penDivisor As New Pen(Drawing.Color.FromArgb(148, 163, 184), 1.2F),
+              penGrid As New Pen(Drawing.Color.FromArgb(226, 232, 240), 1.0F)
 
-        Dim wCard As Integer = (anchoDisp - 30) \ 4
-
-        Dim pctAcceso As Double = If(totalAware > 0, (cantAcceso / totalAware) * 100.0, 0.0)
-        Dim pctVigi As Double = If(totalAware > 0, (cantVigilancia / totalAware) * 100.0, 0.0)
-        Dim pctRes As Double = If(totalAware > 0, (cantReserva / totalAware) * 100.0, 0.0)
-
-        DibujarKpiImpresion(g, margenIzq, Y, wCard, 55, "ACCESO", cantAcceso, pctAcceso, ColorExito, fKpiTit, fKpiNum, fSub)
-        DibujarKpiImpresion(g, margenIzq + wCard + 10, Y, wCard, 55, "VIGILANCIA", cantVigilancia, pctVigi, ColorAlerta, fKpiTit, fKpiNum, fSub)
-        DibujarKpiImpresion(g, margenIzq + (wCard * 2) + 20, Y, wCard, 55, "RESERVA", cantReserva, pctRes, Drawing.Color.FromArgb(220, 38, 38), fKpiTit, fKpiNum, fSub)
-        DibujarKpiImpresion(g, margenIzq + (wCard * 3) + 30, Y, wCard, 55, "TOTAL DISPENSADO", totalAware, 100.0, ColorPrimario, fKpiTit, fKpiNum, fSub)
-
-        Y += 70
-
-        g.DrawString("Gráfico Proporcional de Consumo:", fSubBold, brochaNegra, margenIzq, Y)
-        Y += 18
-
-        Dim pctAcc As Double = (cantAcceso / totalAware)
-        Dim pctVig As Double = (cantVigilancia / totalAware)
-        Dim wAcc As Integer = CInt(anchoDisp * pctAcc)
-        Dim wVig As Integer = CInt(anchoDisp * pctVig)
-        Dim wRes As Integer = anchoDisp - wAcc - wVig
-        If wRes < 0 Then
-            wRes = 0
-        End If
-
-        If wAcc > 0 Then
-            g.FillRectangle(New SolidBrush(ColorExito), margenIzq, Y, wAcc, 24)
-        End If
-        If wVig > 0 Then
-            g.FillRectangle(New SolidBrush(ColorAlerta), margenIzq + wAcc, Y, wVig, 24)
-        End If
-        If wRes > 0 Then
-            g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(220, 38, 38)), margenIzq + wAcc + wVig, Y, wRes, 24)
-        End If
-
-        Dim xMeta60 As Integer = margenIzq + CInt(anchoDisp * 0.6)
-        Using penMeta As New Pen(Drawing.Color.DarkBlue, 2) With {.DashStyle = DashStyle.Dash}
-            g.DrawLine(penMeta, xMeta60, Y - 4, xMeta60, Y + 28)
-        End Using
-        g.DrawString("Meta OMS (≥60%)", fSubBold, Brushes.DarkBlue, xMeta60 - 40, Y + 28)
-
-        Y += 48
-        Dim textoCumpl As String = If(pctAcc >= 0.6, "✔ CUMPLIMIENTO: La proporción del grupo Acceso cumple con la meta recomendada por la OMS (≥60%).", "⚠ OBSERVACIÓN: El consumo del grupo Acceso se encuentra por debajo del 60% recomendado.")
-        g.DrawString(textoCumpl, fSubBold, If(pctAcc >= 0.6, Brushes.DarkGreen, Brushes.DarkRed), margenIzq, Y)
-
-        Y += 25
-        g.DrawLine(New Pen(Drawing.Color.FromArgb(148, 163, 184), 1.2F), margenIzq, Y, margenDer, Y)
-        Y += 15
-
-        g.DrawString("DETALLE DE SALIDAS REGISTRADAS POR CATEGORÍA:", fSubBold, brochaNegra, margenIzq, Y)
-        Y += 20
-
-        Dim wCatAw As Integer = CInt(anchoDisp * 0.14)
-        Dim wGenAw As Integer = CInt(anchoDisp * 0.28)
-        Dim wDisAw As Integer = CInt(anchoDisp * 0.18)
-        Dim wPreAw As Integer = CInt(anchoDisp * 0.2)
-        Dim wSurAw As Integer = CInt(anchoDisp * 0.1)
-        Dim wPctAw As Integer = anchoDisp - (wCatAw + wGenAw + wDisAw + wPreAw + wSurAw)
-
-        Dim xCatAw As Integer = margenIzq
-        Dim xGenAw As Integer = xCatAw + wCatAw
-        Dim xDisAw As Integer = xGenAw + wGenAw
-        Dim xPreAw As Integer = xDisAw + wDisAw
-        Dim xSurAw As Integer = xPreAw + wPreAw
-        Dim xPctAw As Integer = xSurAw + wSurAw
-
-        g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)), margenIzq, Y, anchoDisp, 26)
-        g.DrawRectangle(New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.2F), margenIzq, Y, anchoDisp, 26)
-
-        Dim sfHeaderAw As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center}
-        g.DrawString("CATEGORÍA", fTablaHeader, brochaNegra, New RectangleF(xCatAw + 4, Y, wCatAw - 8, 26), sfHeaderAw)
-        g.DrawString("GENÉRICO", fTablaHeader, brochaNegra, New RectangleF(xGenAw + 4, Y, wGenAw - 8, 26), sfHeaderAw)
-        g.DrawString("DISTINTIVO", fTablaHeader, brochaNegra, New RectangleF(xDisAw + 4, Y, wDisAw - 8, 26), sfHeaderAw)
-        g.DrawString("PRESENTACIÓN", fTablaHeader, brochaNegra, New RectangleF(xPreAw + 4, Y, wPreAw - 8, 26), sfHeaderAw)
-        g.DrawString("SURTIDO", fTablaHeader, brochaNegra, New RectangleF(xSurAw + 4, Y, wSurAw - 8, 26), sfHeaderAw)
-        g.DrawString("% GRUPO", fTablaHeader, brochaNegra, New RectangleF(xPctAw + 4, Y, wPctAw - 8, 26), sfHeaderAw)
-
-        Y += 26
-
-        For Each r As DataRow In dtDetalleAwareSource.Rows
-            Dim cat As String = r("Categoría AWaRe").ToString()
-            Dim gen As String = r("Genérico").ToString().Trim()
-            Dim dis As String = r("Distintivo").ToString().Trim()
-            Dim pre As String = r("Presentación").ToString().Trim()
-            Dim surt As String = Convert.ToDouble(r("Cajas Surtidas")).ToString("N0")
-            Dim pctG As String = r("% de su Grupo").ToString()
-
-            Dim sfGen As SizeF = g.MeasureString(gen, fTabla, wGenAw - 8)
-            Dim sfDis As SizeF = g.MeasureString(dis, fTabla, wDisAw - 8)
-            Dim sfPre As SizeF = g.MeasureString(pre, fTabla, wPreAw - 8)
-            Dim altoFilaAw As Single = Math.Max(24.0F, Math.Max(sfGen.Height, Math.Max(sfDis.Height, sfPre.Height)) + 6.0F)
-
-            If Y + altoFilaAw > e.PageBounds.Height - 110 Then
-                Exit For
+            ' Encabezado en todas las páginas
+            Dim xHeaderAware As Integer = margenIzq
+            If picLogoConfig.Image IsNot Nothing Then
+                Dim rectLogoAware As Rectangle = CalcularRectanguloProporcional(picLogoConfig.Image, margenIzq, Y, 105, 75)
+                g.DrawImage(picLogoConfig.Image, rectLogoAware)
+                xHeaderAware = margenIzq + rectLogoAware.Width + 15
             End If
 
-            g.DrawString(cat, fTabla, brochaNegra, New RectangleF(xCatAw + 4, Y + 3, wCatAw - 8, altoFilaAw))
-            g.DrawString(gen, fTabla, brochaNegra, New RectangleF(xGenAw + 4, Y + 3, wGenAw - 8, altoFilaAw))
-            g.DrawString(dis, fTabla, brochaNegra, New RectangleF(xDisAw + 4, Y + 3, wDisAw - 8, altoFilaAw))
-            g.DrawString(pre, fTabla, brochaNegra, New RectangleF(xPreAw + 4, Y + 3, wPreAw - 8, altoFilaAw))
-            g.DrawString(surt, fTabla, brochaNegra, New RectangleF(xSurAw + 4, Y + 3, wSurAw - 8, altoFilaAw))
-            g.DrawString(pctG, fTabla, brochaNegra, New RectangleF(xPctAw + 4, Y + 3, wPctAw - 8, altoFilaAw))
+            g.DrawString(nomFarmaciaReporte, fTitulo, brochaNegra, xHeaderAware, Y)
+            g.DrawString(dirFarmaciaReporte, fSub, brochaNegra, xHeaderAware, Y + 22)
+            g.DrawString("Responsable Sanitario: " & respFarmaciaReporte, fSubBold, brochaNegra, xHeaderAware, Y + 38)
+            g.DrawString("INFORME DE USO RACIONAL Y CLASIFICACIÓN AWaRe (OMS) — Pág. " & numPaginaReporte.ToString(), fSubBold, brochaPrimario, xHeaderAware, Y + 56)
+            g.DrawString("Periodo Evaluado: " & periodoStr & " | Fecha de Emisión: " & DateTime.Now.ToString("dd/MM/yyyy HH:mm"), fSub, brochaNegra, xHeaderAware, Y + 72)
 
-            Y += CInt(altoFilaAw)
-            g.DrawLine(New Pen(Drawing.Color.FromArgb(226, 232, 240), 1.0F), margenIzq, Y, margenDer, Y)
-        Next
+            Y += 95
+            g.DrawLine(penDivisor, margenIzq, Y, margenDer, Y)
+            Y += 15
 
-        Y = e.PageBounds.Height - 110
-        g.DrawLine(Pens.Black, margenIzq + 180, Y, margenDer - 180, Y)
-        Y += 8
+            Dim pctAcceso As Double = If(totalAware > 0, (cantAcceso / totalAware) * 100.0, 0.0)
+            Dim pctVigi As Double = If(totalAware > 0, (cantVigilancia / totalAware) * 100.0, 0.0)
+            Dim pctRes As Double = If(totalAware > 0, (cantReserva / totalAware) * 100.0, 0.0)
 
-        Dim sfCentro As New StringFormat With {.Alignment = StringAlignment.Center}
-        g.DrawString(If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim().ToUpper(), "RESPONSABLE SANITARIO"), fSubBold, brochaNegra, e.PageBounds.Width \ 2, Y, sfCentro)
-        Y += 16
-        g.DrawString("Responsable Sanitario", fSub, brochaNegra, e.PageBounds.Width \ 2, Y, sfCentro)
+            ' Resumen KPI y barra solo en la primera página
+            If numPaginaReporte = 1 Then
+                Dim wCard As Integer = (anchoDisp - 30) \ 4
 
-        e.HasMorePages = False
+                DibujarKpiImpresion(g, margenIzq, Y, wCard, 55, "ACCESO", cantAcceso, pctAcceso, ColorExito, fKpiTit, fKpiNum, fSub)
+                DibujarKpiImpresion(g, margenIzq + wCard + 10, Y, wCard, 55, "VIGILANCIA", cantVigilancia, pctVigi, ColorAlerta, fKpiTit, fKpiNum, fSub)
+                DibujarKpiImpresion(g, margenIzq + (wCard * 2) + 20, Y, wCard, 55, "RESERVA", cantReserva, pctRes, Drawing.Color.FromArgb(220, 38, 38), fKpiTit, fKpiNum, fSub)
+                DibujarKpiImpresion(g, margenIzq + (wCard * 3) + 30, Y, wCard, 55, "TOTAL DISPENSADO", totalAware, 100.0, ColorPrimario, fKpiTit, fKpiNum, fSub)
+
+                Y += 70
+                g.DrawString("Gráfico Proporcional de Consumo:", fSubBold, brochaNegra, margenIzq, Y)
+                Y += 18
+
+                Dim pctAcc As Double = If(totalAware > 0, cantAcceso / totalAware, 0.0)
+                Dim pctVig As Double = If(totalAware > 0, cantVigilancia / totalAware, 0.0)
+                Dim pctResD As Double = If(totalAware > 0, cantReserva / totalAware, 0.0)
+                Dim pctOtrosD As Double = If(totalAware > 0, cantOtros / totalAware, 0.0)
+
+                Dim wAcc As Integer = CInt(anchoDisp * pctAcc)
+                Dim wVig As Integer = CInt(anchoDisp * pctVig)
+                Dim wRes As Integer = CInt(anchoDisp * pctResD)
+                Dim wOtros As Integer = CInt(anchoDisp * pctOtrosD)
+
+                Dim diffAw As Integer = anchoDisp - (wAcc + wVig + wRes + wOtros)
+                If totalAware > 0 AndAlso diffAw <> 0 Then
+                    If cantOtros > 0 Then
+                        wOtros = Math.Max(0, wOtros + diffAw)
+                    ElseIf cantReserva > 0 Then
+                        wRes = Math.Max(0, wRes + diffAw)
+                    ElseIf cantVigilancia > 0 Then
+                        wVig = Math.Max(0, wVig + diffAw)
+                    ElseIf cantAcceso > 0 Then
+                        wAcc = Math.Max(0, wAcc + diffAw)
+                    End If
+                End If
+
+                Using bAcc As New SolidBrush(ColorExito),
+                      bVig As New SolidBrush(ColorAlerta),
+                      bRes As New SolidBrush(Drawing.Color.FromArgb(220, 38, 38)),
+                      bOtros As New SolidBrush(Drawing.Color.FromArgb(148, 163, 184)),
+                      bVacio As New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)),
+                      penMeta As New Pen(Drawing.Color.DarkBlue, 2) With {.DashStyle = DashStyle.Dash}
+
+                    If totalAware = 0 Then
+                        g.FillRectangle(bVacio, margenIzq, Y, anchoDisp, 24)
+                    Else
+                        If wAcc > 0 Then g.FillRectangle(bAcc, margenIzq, Y, wAcc, 24)
+                        If wVig > 0 Then g.FillRectangle(bVig, margenIzq + wAcc, Y, wVig, 24)
+                        If wRes > 0 Then g.FillRectangle(bRes, margenIzq + wAcc + wVig, Y, wRes, 24)
+                        If wOtros > 0 Then g.FillRectangle(bOtros, margenIzq + wAcc + wVig + wRes, Y, wOtros, 24)
+                    End If
+
+                    Dim xMeta60 As Integer = margenIzq + CInt(anchoDisp * 0.6)
+                    g.DrawLine(penMeta, xMeta60, Y - 4, xMeta60, Y + 28)
+                    g.DrawString("Meta OMS (≥60%)", fSubBold, Brushes.DarkBlue, xMeta60 - 40, Y + 28)
+
+                    Y += 46
+                    g.FillRectangle(bAcc, margenIzq, Y + 2, 10, 10)
+                    g.DrawString("Acceso (" & (pctAcc * 100).ToString("0.0") & "%)", fSub, brochaNegra, margenIzq + 14, Y - 1)
+                    g.FillRectangle(bVig, margenIzq + 135, Y + 2, 10, 10)
+                    g.DrawString("Vigilancia (" & (pctVig * 100).ToString("0.0") & "%)", fSub, brochaNegra, margenIzq + 149, Y - 1)
+                    g.FillRectangle(bRes, margenIzq + 280, Y + 2, 10, 10)
+                    g.DrawString("Reserva (" & (pctResD * 100).ToString("0.0") & "%)", fSub, brochaNegra, margenIzq + 294, Y - 1)
+                    If cantOtros > 0 Then
+                        g.FillRectangle(bOtros, margenIzq + 415, Y + 2, 10, 10)
+                        g.DrawString("No asignado (" & (pctOtrosD * 100).ToString("0.0") & "%)", fSub, brochaNegra, margenIzq + 429, Y - 1)
+                    End If
+                End Using
+
+                Y += 20
+                Dim textoCumpl As String = If(pctAcc >= 0.6, "✔ CUMPLIMIENTO: La proporción del grupo Acceso cumple con la meta recomendada por la OMS (≥60%).", "⚠ OBSERVACIÓN: El consumo del grupo Acceso se encuentra por debajo del 60% recomendado.")
+                g.DrawString(textoCumpl, fSubBold, If(pctAcc >= 0.6, Brushes.DarkGreen, Brushes.DarkRed), margenIzq, Y)
+
+                Y += 22
+                g.DrawLine(penDivisor, margenIzq, Y, margenDer, Y)
+                Y += 15
+            End If
+
+            g.DrawString("DETALLE DE SALIDAS REGISTRADAS POR CATEGORÍA Y % DE SU GRUPO:", fSubBold, brochaNegra, margenIzq, Y)
+            Y += 20
+
+            Dim wCatAw As Integer = CInt(anchoDisp * 0.14)
+            Dim wGenAw As Integer = CInt(anchoDisp * 0.28)
+            Dim wDisAw As Integer = CInt(anchoDisp * 0.18)
+            Dim wPreAw As Integer = CInt(anchoDisp * 0.2)
+            Dim wSurAw As Integer = CInt(anchoDisp * 0.1)
+            Dim wPctAw As Integer = anchoDisp - (wCatAw + wGenAw + wDisAw + wPreAw + wSurAw)
+
+            Dim xCatAw As Integer = margenIzq
+            Dim xGenAw As Integer = xCatAw + wCatAw
+            Dim xDisAw As Integer = xGenAw + wGenAw
+            Dim xPreAw As Integer = xDisAw + wDisAw
+            Dim xSurAw As Integer = xPreAw + wPreAw
+            Dim xPctAw As Integer = xSurAw + wSurAw
+
+            Using bHeader As New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)),
+                  pHeader As New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.2F)
+                g.FillRectangle(bHeader, margenIzq, Y, anchoDisp, 26)
+                g.DrawRectangle(pHeader, margenIzq, Y, anchoDisp, 26)
+            End Using
+
+            Using sfHeaderAw As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center}
+                g.DrawString("CATEGORÍA", fTablaHeader, brochaNegra, New RectangleF(xCatAw + 4, Y, wCatAw - 8, 26), sfHeaderAw)
+                g.DrawString("GENÉRICO", fTablaHeader, brochaNegra, New RectangleF(xGenAw + 4, Y, wGenAw - 8, 26), sfHeaderAw)
+                g.DrawString("DISTINTIVO", fTablaHeader, brochaNegra, New RectangleF(xDisAw + 4, Y, wDisAw - 8, 26), sfHeaderAw)
+                g.DrawString("PRESENTACIÓN", fTablaHeader, brochaNegra, New RectangleF(xPreAw + 4, Y, wPreAw - 8, 26), sfHeaderAw)
+                g.DrawString("SURTIDO", fTablaHeader, brochaNegra, New RectangleF(xSurAw + 4, Y, wSurAw - 8, 26), sfHeaderAw)
+                g.DrawString("% GRUPO", fTablaHeader, brochaNegra, New RectangleF(xPctAw + 4, Y, wPctAw - 8, 26), sfHeaderAw)
+            End Using
+
+            Y += 26
+
+            Dim hayMasPaginas As Boolean = False
+
+            While indiceImpresionAware < dtDetalleAwareSource.Rows.Count
+                Dim r As DataRow = dtDetalleAwareSource.Rows(indiceImpresionAware)
+                Dim cat As String = r("Categoría AWaRe").ToString()
+                Dim gen As String = r("Genérico").ToString().Trim()
+                Dim dis As String = r("Distintivo").ToString().Trim()
+                Dim pre As String = r("Presentación").ToString().Trim()
+                Dim surt As String = Convert.ToDouble(r("Cajas Surtidas")).ToString("N0")
+                Dim pctG As String = r("% de su Grupo").ToString()
+
+                Dim sfGen As SizeF = g.MeasureString(gen, fTabla, wGenAw - 8)
+                Dim sfDis As SizeF = g.MeasureString(dis, fTabla, wDisAw - 8)
+                Dim sfPre As SizeF = g.MeasureString(pre, fTabla, wPreAw - 8)
+                Dim altoFilaAw As Single = Math.Max(24.0F, Math.Max(sfGen.Height, Math.Max(sfDis.Height, sfPre.Height)) + 6.0F)
+
+                If Y + altoFilaAw > limiteInferiorTabla Then
+                    hayMasPaginas = True
+                    Exit While
+                End If
+
+                g.DrawString(cat, fTabla, brochaNegra, New RectangleF(xCatAw + 4, Y + 3, wCatAw - 8, altoFilaAw))
+                g.DrawString(gen, fTabla, brochaNegra, New RectangleF(xGenAw + 4, Y + 3, wGenAw - 8, altoFilaAw))
+                g.DrawString(dis, fTabla, brochaNegra, New RectangleF(xDisAw + 4, Y + 3, wDisAw - 8, altoFilaAw))
+                g.DrawString(pre, fTabla, brochaNegra, New RectangleF(xPreAw + 4, Y + 3, wPreAw - 8, altoFilaAw))
+                g.DrawString(surt, fTabla, brochaNegra, New RectangleF(xSurAw + 4, Y + 3, wSurAw - 8, altoFilaAw))
+                g.DrawString(pctG, fTabla, brochaNegra, New RectangleF(xPctAw + 4, Y + 3, wPctAw - 8, altoFilaAw))
+
+                Y += CInt(altoFilaAw)
+                g.DrawLine(penGrid, margenIzq, Y, margenDer, Y)
+                indiceImpresionAware += 1
+            End While
+
+            e.HasMorePages = hayMasPaginas
+
+            If Not hayMasPaginas Then
+                Dim yFirma As Integer = e.PageBounds.Height - 105
+                g.DrawLine(Pens.Black, margenIzq + 180, yFirma, margenDer - 180, yFirma)
+                yFirma += 8
+
+                Using sfCentro As New StringFormat With {.Alignment = StringAlignment.Center}
+                    g.DrawString(respFarmaciaReporte.ToUpper(), fSubBold, brochaNegra, e.PageBounds.Width \ 2, yFirma, sfCentro)
+                    yFirma += 16
+                    g.DrawString("Responsable Sanitario", fSub, brochaNegra, e.PageBounds.Width \ 2, yFirma, sfCentro)
+                End Using
+                indiceImpresionAware = 0
+            End If
+        End Using
     End Sub
 
     Private Sub DibujarKpiImpresion(g As Graphics, x As Integer, y As Integer, w As Integer, h As Integer, titulo As String, total As Double, pct As Double, colorBorde As Drawing.Color, fTit As Font, fNum As Font, fSub As Font)
         g.FillRectangle(Brushes.White, x, y, w, h)
-        Using penKpi As New Pen(colorBorde, 1.5F)
+        Using penKpi As New Pen(colorBorde, 1.5F),
+              brushKpi As New SolidBrush(colorBorde),
+              brushBlanco As New SolidBrush(Drawing.Color.White),
+              brushNegro As New SolidBrush(Drawing.Color.FromArgb(15, 23, 42))
             g.DrawRectangle(penKpi, x, y, w, h)
-        End Using
-        Using brushKpi As New SolidBrush(colorBorde)
             g.FillRectangle(brushKpi, x, y, w, 20)
-        End Using
 
-        Dim sf As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
-        Using brushBlanco As New SolidBrush(Drawing.Color.White)
+            Dim sf As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
             g.DrawString(titulo, fTit, brushBlanco, New RectangleF(x, y, w, 20), sf)
-        End Using
-        Using brushNegro As New SolidBrush(Drawing.Color.FromArgb(15, 23, 42))
             g.DrawString(total.ToString("N0") & " cajas", fNum, brushNegro, New RectangleF(x, y + 21, w, 20), sf)
-        End Using
-        Using brushGris As New SolidBrush(Drawing.Color.DimGray)
-            g.DrawString(pct.ToString("0.0") & "% del total", fSub, brushGris, New RectangleF(x, y + 38, w, 16), sf)
+            g.DrawString(pct.ToString("0.0") & "% del total", fSub, Brushes.DimGray, New RectangleF(x, y + 38, w, 16), sf)
         End Using
     End Sub
-
-
     ' =========================================================
     ' 12. PANTALLA DE REPORTES REGULARES Y KARDEX
     ' =========================================================
@@ -1851,6 +1934,7 @@ Public Class Form1
         Dim lblMes As New Label With {.Text = "Mes (MM):", .Location = New Point(35, 130), .AutoSize = True, .Font = New Drawing.Font("Segoe UI", 11.0F)}
         cmbMesRep.Items.Clear()
         cmbMesRep.Items.AddRange(New String() {"01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"})
+        cmbMesRep.SelectedIndex = DateTime.Now.Month - 1
         cmbMesRep.Location = New Point(200, 128)
         cmbMesRep.Size = New Size(100, 30)
         cmbMesRep.Font = New Drawing.Font("Segoe UI", 11.0F)
@@ -1892,10 +1976,19 @@ Public Class Form1
             Dim consulta As String = ""
 
             If cmbModuloRep.Text.Contains("Kardex") Then
-                consulta = "SELECT 'ENTRADA' AS TipoMov, E.Id, E.Fecha, E.Codigo, E.Generico, E.Distintivo, E.Presentacion, E.AWARE, E.Lote, E.Caducidad, E.Existencia, E.Surtido, E.Saldo, E.Factura AS RefDoc, E.Proveedor AS NomTercero, P.RFC AS RFCTercero, P.Direccion AS DirTercero " &
+                consulta = "SELECT 'ENTRADA' AS TipoMov, E.Id, E.Fecha, E.Codigo, E.Generico, E.Distintivo, E.Presentacion, E.AWARE, E.Lote, E.Caducidad, E.Existencia, E.Surtido, E.Saldo, " &
+                           "IFNULL(E.Factura, '') AS RefDoc, IFNULL(E.Proveedor, '') AS NomTercero, " &
+                           "COALESCE(NULLIF(TRIM(P.RFC), ''), NULLIF(TRIM(E.RFC), ''), '') AS RFCTercero, " &
+                           "COALESCE(NULLIF(TRIM(P.Direccion), ''), NULLIF(TRIM(E.Direccion), ''), '') AS DirTercero " &
                            "FROM Entradas E LEFT JOIN Proveedores P ON TRIM(E.Proveedor) = TRIM(P.Proveedor) WHERE E.Fecha LIKE @filtro " &
                            "UNION ALL " &
-                           "SELECT 'SALIDA' AS TipoMov, S.Id, S.Fecha, S.Codigo, S.Generico, S.Distintivo, S.Presentacion, S.AWARE, S.Lote, S.Caducidad, S.Existencia, S.Surtido, S.Saldo, (S.Movimiento || ' Fol:' || S.Folio) AS RefDoc, M.NombreMed AS NomTercero, M.Cedula AS RFCTercero, (M.Calle || ' ' || M.NoExt || ', ' || M.Colonia || ', ' || M.Ciudad) AS DirTercero " &
+                           "SELECT 'SALIDA' AS TipoMov, S.Id, S.Fecha, S.Codigo, S.Generico, S.Distintivo, S.Presentacion, S.AWARE, S.Lote, S.Caducidad, S.Existencia, S.Surtido, S.Saldo, " &
+                           "(COALESCE(NULLIF(TRIM(S.Movimiento), ''), 'RECETA') || CASE WHEN COALESCE(TRIM(S.Folio), '') <> '' THEN ' — Folio: ' || TRIM(S.Folio) ELSE '' END) AS RefDoc, " &
+                           "COALESCE(NULLIF(TRIM(M.NombreMed), ''), NULLIF(TRIM(S.Nombre), ''), '') AS NomTercero, " &
+                           "COALESCE(NULLIF(TRIM(M.Cedula), ''), NULLIF(TRIM(S.Cedula), ''), '') AS RFCTercero, " &
+                           "COALESCE(NULLIF(TRIM(COALESCE(TRIM(M.Calle), '') || CASE WHEN COALESCE(TRIM(M.NoExt), '') <> '' THEN ' ' || TRIM(M.NoExt) ELSE '' END || " &
+                           "CASE WHEN COALESCE(TRIM(M.Colonia), '') <> '' THEN ', ' || TRIM(M.Colonia) ELSE '' END || " &
+                           "CASE WHEN COALESCE(TRIM(M.Ciudad), '') <> '' THEN ', ' || TRIM(M.Ciudad) ELSE '' END), ''), NULLIF(TRIM(S.Direccion), ''), '') AS DirTercero " &
                            "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) WHERE S.Fecha LIKE @filtro " &
                            "ORDER BY Codigo ASC, Fecha ASC, TipoMov ASC"
             ElseIf cmbModuloRep.Text = "Salidas" Then
@@ -1903,7 +1996,8 @@ Public Class Form1
                            "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) " &
                            "WHERE S.Fecha LIKE @filtro ORDER BY Codigo ASC, Fecha ASC"
             Else
-                consulta = "SELECT E.*, P.RFC AS RFCProv, P.Direccion AS DirProv " &
+                consulta = "SELECT E.*, COALESCE(NULLIF(TRIM(P.RFC), ''), NULLIF(TRIM(E.RFC), ''), '') AS RFCProv, " &
+                           "COALESCE(NULLIF(TRIM(P.Direccion), ''), NULLIF(TRIM(E.Direccion), ''), '') AS DirProv " &
                            "FROM Entradas E LEFT JOIN Proveedores P ON TRIM(E.Proveedor) = TRIM(P.Proveedor) " &
                            "WHERE E.Fecha LIKE @filtro ORDER BY Codigo ASC, Fecha ASC"
             End If
@@ -1944,17 +2038,25 @@ Public Class Form1
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
         g.InterpolationMode = InterpolationMode.HighQualityBicubic
 
-        Dim fuenteTitulo As New Font("Segoe UI", 12.0F, FontStyle.Bold)
-        Dim fuenteSub As New Font("Segoe UI", 8.5F, FontStyle.Regular)
-        Dim fuenteSubBold As New Font("Segoe UI", 8.5F, FontStyle.Bold)
-
-        Dim fuenteTablaHeader As New Font("Segoe UI", 7.0F, FontStyle.Bold)
-        Dim fuenteTabla As New Font("Segoe UI", 6.5F, FontStyle.Regular)
-        Dim fuenteGrupo As New Font("Segoe UI", 7.0F, FontStyle.Bold)
-        Dim fuenteAware As New Font("Segoe UI", 6.5F, FontStyle.Bold)
-
-        Dim brochaNegra As New SolidBrush(Drawing.Color.FromArgb(15, 23, 42))
-        Dim brochaAzul As New SolidBrush(ColorPrimario)
+        Using fuenteTitulo As New Font("Segoe UI", 12.0F, FontStyle.Bold),
+              fuenteSub As New Font("Segoe UI", 8.5F, FontStyle.Regular),
+              fuenteSubBold As New Font("Segoe UI", 8.5F, FontStyle.Bold),
+              fuenteTablaHeader As New Font("Segoe UI", 7.0F, FontStyle.Bold),
+              fuenteTabla As New Font("Segoe UI", 6.5F, FontStyle.Regular),
+              fuenteGrupo As New Font("Segoe UI", 7.0F, FontStyle.Bold),
+              fuenteAware As New Font("Segoe UI", 6.5F, FontStyle.Bold),
+              brochaNegra As New SolidBrush(Drawing.Color.FromArgb(15, 23, 42)),
+              brochaAzul As New SolidBrush(ColorPrimario),
+              penPrimario As New Pen(ColorPrimario, 1.5F),
+              brushHeaderBg As New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)),
+              penHeaderBorder As New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.2F),
+              penGrid As New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.0F),
+              penRowSep As New Pen(Drawing.Color.FromArgb(226, 232, 240), 1.0F),
+              brushGrupoBg As New SolidBrush(Drawing.Color.FromArgb(239, 246, 255)),
+              penGrupoBorder As New Pen(Drawing.Color.FromArgb(186, 230, 253), 1.0F),
+              sfHeader As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center},
+              sfGrupo As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center},
+              sfAware As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
 
         Dim margenIzq As Integer = 35
         Dim margenDer As Integer = e.PageBounds.Width - 35
@@ -1983,7 +2085,7 @@ Public Class Form1
         g.DrawString(strPeriodo, fuenteSub, Brushes.DimGray, xHeader, Y + 62)
 
         Y += 80
-        g.DrawLine(New Pen(ColorPrimario, 1.5F), margenIzq, Y, margenDer, Y)
+        g.DrawLine(penPrimario, margenIzq, Y, margenDer, Y)
         Y += 4
 
         Dim wFecha As Integer = CInt(anchoTotal * 0.1)
@@ -1999,10 +2101,8 @@ Public Class Form1
         Dim xTercero As Integer = xMovFac + wMovFac
 
         Dim altoHeader As Integer = 18
-        g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)), margenIzq, Y, anchoTotal, altoHeader)
-        g.DrawRectangle(New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.2F), margenIzq, Y, anchoTotal, altoHeader)
-
-        Dim sfHeader As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center}
+        g.FillRectangle(brushHeaderBg, margenIzq, Y, anchoTotal, altoHeader)
+        g.DrawRectangle(penHeaderBorder, margenIzq, Y, anchoTotal, altoHeader)
 
         g.DrawString("FECHA / HORA", fuenteTablaHeader, brochaNegra, New RectangleF(xFecha + 2, Y, wFecha - 4, altoHeader), sfHeader)
         g.DrawString("LOTE Y CADUCIDAD", fuenteTablaHeader, brochaNegra, New RectangleF(xLote + 2, Y, wLoteCad - 4, altoHeader), sfHeader)
@@ -2019,7 +2119,6 @@ Public Class Form1
             g.DrawString("MÉDICO PRESCRIPTOR (DATOS COMPLETOS)", fuenteTablaHeader, brochaNegra, New RectangleF(xTercero + 2, Y, wTercero - 4, altoHeader), sfHeader)
         End If
 
-        Dim penGrid As New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.0F)
         Y += altoHeader
 
         Dim esPrimerRegistroPagina As Boolean = True
@@ -2051,10 +2150,8 @@ Public Class Form1
                 Y += espacioBlanco
 
                 Dim rectGrupo As New RectangleF(margenIzq, Y, anchoTotal, altoGrupo)
-                g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(239, 246, 255)), rectGrupo)
-                g.DrawRectangle(New Pen(Drawing.Color.FromArgb(186, 230, 253), 1.0F), margenIzq, Y, anchoTotal, altoGrupo)
-
-                Dim sfGrupo As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center}
+                g.FillRectangle(brushGrupoBg, rectGrupo)
+                g.DrawRectangle(penGrupoBorder, margenIzq, Y, anchoTotal, altoGrupo)
                 g.DrawString(tituloGrupo, fuenteGrupo, brochaNegra, New RectangleF(margenIzq + 4, Y, anchoTotal - anchoBadge - 10, altoGrupo), sfGrupo)
 
                 If awareStrG <> "" AndAlso awareStrG <> "NO ASIGNADO" Then
@@ -2086,7 +2183,6 @@ Public Class Form1
                         End Using
                     End Using
 
-                    Dim sfAware As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
                     Using bTexto As New SolidBrush(colorTextoAw)
                         g.DrawString(awareStrG, fuenteAware, bTexto, rectBadge, sfAware)
                     End Using
@@ -2128,7 +2224,7 @@ Public Class Form1
             If cmbModuloRep.Text.Contains("Kardex") Then
                 Dim tipo As String = fila("TipoMov").ToString()
                 Dim ref As String = fila("RefDoc").ToString().Trim()
-                movFacStr = tipo & vbCrLf & If(esSalida, "Folio: ", "Factura: ") & ref
+                movFacStr = If(esSalida, tipo & vbCrLf & ref, tipo & vbCrLf & "Factura: " & ref)
 
                 Dim nom As String = fila("NomTercero").ToString().Trim()
                 Dim rfcCed As String = fila("RFCTercero").ToString().Trim()
@@ -2148,7 +2244,37 @@ Public Class Form1
 
                 Dim nomMed As String = If(fila.Table.Columns.Contains("NombreMed") AndAlso fila("NombreMed").ToString().Trim() <> "", fila("NombreMed").ToString().Trim(), If(fila.Table.Columns.Contains("Nombre"), fila("Nombre").ToString().Trim(), ""))
                 Dim cedMed As String = If(fila.Table.Columns.Contains("Cedula"), fila("Cedula").ToString().Trim(), "")
-                terceroStr = nomMed & If(cedMed <> "", " (Cédula: " & cedMed & ")", "")
+
+                Dim calleM As String = If(fila.Table.Columns.Contains("Calle"), fila("Calle").ToString().Trim(), "")
+                Dim noExtM As String = If(fila.Table.Columns.Contains("NoExt"), fila("NoExt").ToString().Trim(), "")
+                Dim noIntM As String = If(fila.Table.Columns.Contains("NoInt"), fila("NoInt").ToString().Trim(), "")
+                Dim colM As String = If(fila.Table.Columns.Contains("Colonia"), fila("Colonia").ToString().Trim(), "")
+                Dim ciuM As String = If(fila.Table.Columns.Contains("Ciudad"), fila("Ciudad").ToString().Trim(), "")
+                Dim estM As String = If(fila.Table.Columns.Contains("Estado"), fila("Estado").ToString().Trim(), "")
+                Dim cpM As String = If(fila.Table.Columns.Contains("CP"), fila("CP").ToString().Trim(), "")
+                Dim paisM As String = If(fila.Table.Columns.Contains("Pais"), fila("Pais").ToString().Trim(), "")
+
+                Dim partesDir As New List(Of String)()
+                Dim lineaCalle As String = (calleM & If(noExtM <> "", " " & noExtM, "") & If(noIntM <> "", " Int. " & noIntM, "")).Trim()
+                If lineaCalle <> "" Then partesDir.Add(lineaCalle)
+                If colM <> "" Then partesDir.Add("Col. " & colM)
+                If ciuM <> "" Then partesDir.Add(ciuM)
+                If estM <> "" Then partesDir.Add(estM)
+                If cpM <> "" Then partesDir.Add("C.P. " & cpM)
+                If paisM <> "" Then partesDir.Add(paisM)
+
+                Dim dirCompleta As String = String.Join(", ", partesDir)
+                If dirCompleta = "" AndAlso fila.Table.Columns.Contains("Direccion") Then
+                    dirCompleta = fila("Direccion").ToString().Trim()
+                End If
+
+                Dim telMed As String = If(fila.Table.Columns.Contains("TelMed") AndAlso fila("TelMed").ToString().Trim() <> "", fila("TelMed").ToString().Trim(), If(fila.Table.Columns.Contains("Telefono"), fila("Telefono").ToString().Trim(), ""))
+
+                Dim lineasMed As New List(Of String)()
+                lineasMed.Add(nomMed & If(cedMed <> "", " (Cédula: " & cedMed & ")", ""))
+                If dirCompleta <> "" Then lineasMed.Add(dirCompleta)
+                If telMed <> "" Then lineasMed.Add("Tel: " & telMed)
+                terceroStr = String.Join(vbCrLf, lineasMed)
             End If
 
             Dim sfFecha As SizeF = g.MeasureString(fechaCelda, fuenteTabla, wFecha - 4)
@@ -2178,7 +2304,7 @@ Public Class Form1
             g.DrawLine(penGrid, xTercero, Y, xTercero, Y + altoFila)
 
             Y += CInt(altoFila)
-            g.DrawLine(New Pen(Drawing.Color.FromArgb(226, 232, 240), 1.0F), margenIzq, Y, margenDer, Y)
+            g.DrawLine(penRowSep, margenIzq, Y, margenDer, Y)
             indiceImpresion += 1
         End While
 
@@ -2196,6 +2322,7 @@ Public Class Form1
         If Not e.HasMorePages Then
             indiceImpresion = 0
         End If
+        End Using
     End Sub
 
     ' =========================================================
@@ -2205,6 +2332,75 @@ Public Class Form1
         EjecutarImportadorCSVGeneral("")
     End Sub
 
+    Private Function NormalizarTextoEncabezado(texto As String) As String
+        Dim limpio As String = If(texto, "").Trim().TrimStart(ChrW(&HFEFF)).ToUpper()
+        limpio = limpio.Replace("Á", "A").Replace("É", "E").Replace("Í", "I").Replace("Ó", "O").Replace("Ú", "U")
+        Return New String(limpio.Where(Function(ch) Char.IsLetterOrDigit(ch)).ToArray())
+    End Function
+
+    Private Function NormalizarAwareCSV(valor As String) As String
+        Dim v As String = NormalizarTextoEncabezado(valor)
+        If v = "" Then Return "NO ASIGNADO"
+        If v.StartsWith("ACCES") Then Return "ACCESO"
+        If v.StartsWith("VIGILAN") OrElse v.Contains("WATCH") OrElse v.Contains("PRECAUC") Then Return "VIGILANCIA"
+        If v.StartsWith("RESERV") Then Return "RESERVA"
+        Return valor.Trim().ToUpper()
+    End Function
+
+    Private Function DetectarEncodingCSV(rutaArchivo As String) As Encoding
+        Try
+            Dim bytes As Byte() = File.ReadAllBytes(rutaArchivo)
+            Dim utf8Strict As New UTF8Encoding(False, True)
+            utf8Strict.GetString(bytes)
+            Return Encoding.UTF8
+        Catch
+            Try
+                Encoding.RegisterProvider(CodePagesEncodingProvider.Instance)
+                Return Encoding.GetEncoding(1252)
+            Catch
+                Return Encoding.Latin1
+            End Try
+        End Try
+    End Function
+
+    Private Function DetectarDelimitadorCSV(rutaArchivo As String, enc As Encoding) As String
+        Dim primeraLinea As String = File.ReadLines(rutaArchivo, enc).FirstOrDefault()
+        If String.IsNullOrEmpty(primeraLinea) Then Return ","
+
+        Dim comas As Integer = primeraLinea.Count(Function(c) c = ","c)
+        Dim puntoYComa As Integer = primeraLinea.Count(Function(c) c = ";"c)
+        Dim tabs As Integer = primeraLinea.Count(Function(c) c = ControlChars.Tab)
+
+        If puntoYComa > comas AndAlso puntoYComa >= tabs Then Return ";"
+        If tabs > comas AndAlso tabs > puntoYComa Then Return ControlChars.Tab
+        Return ","
+    End Function
+
+    Private Function ParsearNumeroCSV(valor As String) As Double
+        Dim limpio As String = If(valor, "").Trim()
+        If limpio = "" Then Return 0
+        limpio = limpio.Replace(" ", "")
+        If limpio.Contains(",") AndAlso Not limpio.Contains(".") Then
+            limpio = limpio.Replace(",", ".")
+        End If
+        Dim resultado As Double
+        If Double.TryParse(limpio, Globalization.NumberStyles.Any, Globalization.CultureInfo.InvariantCulture, resultado) Then
+            Return resultado
+        End If
+        Return Val(limpio)
+    End Function
+
+    Private Function BuscarIndiceColumna(colsNorm As List(Of String), claves As String(), fallback As Integer) As Integer
+        For idx As Integer = 0 To colsNorm.Count - 1
+            For Each k As String In claves
+                If colsNorm(idx) = k OrElse colsNorm(idx).Contains(k) Then
+                    Return idx
+                End If
+            Next
+        Next
+        Return fallback
+    End Function
+
     Private Sub EjecutarImportadorCSVGeneral(moduloSugerido As String)
         Dim dialog As New OpenFileDialog()
         dialog.Filter = "Archivos CSV de Excel (*.csv)|*.csv"
@@ -2212,209 +2408,325 @@ Public Class Form1
 
         If dialog.ShowDialog(Me) = DialogResult.OK Then
             Try
-                Using parser As New TextFieldParser(dialog.FileName, Encoding.Default)
+                Dim enc As Encoding = DetectarEncodingCSV(dialog.FileName)
+                Dim delimitador As String = DetectarDelimitadorCSV(dialog.FileName, enc)
+
+                Using parser As New TextFieldParser(dialog.FileName, enc)
                     parser.TextFieldType = FieldType.Delimited
-                    parser.SetDelimiters(",")
+                    parser.SetDelimiters(delimitador)
+                    parser.HasFieldsEnclosedInQuotes = True
 
                     If parser.EndOfData Then
                         Return
                     End If
 
                     Dim encabezados As String() = parser.ReadFields()
-                    Dim encabStr As String = String.Join("", encabezados).ToUpper().Replace(" ", "").Replace("_", "").Replace(".", "")
-
-                    Dim tablaDestino As String = ""
-
-                    If encabStr.Contains("FACTURA") OrElse (encabStr.Contains("SURTIDO") AndAlso encabStr.Contains("PROVEEDOR")) Then
-                        tablaDestino = "Entradas"
-                    ElseIf encabStr.Contains("RECETA") OrElse encabStr.Contains("FOLIO") OrElse (encabStr.Contains("SURTIDO") AndAlso encabStr.Contains("CEDULA")) Then
-                        tablaDestino = "Salidas"
-                    ElseIf encabStr.Contains("EXISTENCIA") OrElse encabStr.Contains("AWARE") Then
-                        tablaDestino = "Inventario"
-                    ElseIf encabStr.Contains("RFC") AndAlso encabStr.Contains("PROVEEDOR") Then
-                        tablaDestino = "Proveedores"
-                    ElseIf encabStr.Contains("CEDULA") AndAlso encabStr.Contains("NOMBREMED") Then
-                        tablaDestino = "Medicos"
-                    ElseIf moduloSugerido <> "" Then
-                        tablaDestino = moduloSugerido
-                    Else
-                        MessageBox.Show("No se reconoció automáticamente el formato del archivo CSV." & vbCrLf & "Verifica las columnas correspondientes.", "Formato Inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    If encabezados Is Nothing OrElse encabezados.Length = 0 Then
+                        MessageBox.Show("El archivo CSV no contiene encabezados válidos.", "Formato Inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning)
                         Return
                     End If
 
-                    If MessageBox.Show("Se procesará la importación hacia el área de: " & tablaDestino.ToUpper() & "." & vbCrLf & "¿Deseas continuar?", "Confirmar Importación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
+                    Dim colsNorm As New List(Of String)()
+                    For Each h In encabezados
+                        colsNorm.Add(NormalizarTextoEncabezado(h))
+                    Next
+
+                    Dim tieneFactura As Boolean = colsNorm.Any(Function(c) c.Contains("FACTURA") OrElse c.Contains("FOLIOFAC"))
+                    Dim tieneProveedor As Boolean = colsNorm.Any(Function(c) c.Contains("PROVEEDOR") OrElse c.Contains("RAZONSOCIAL"))
+                    Dim tieneRfc As Boolean = colsNorm.Any(Function(c) c.Contains("RFC"))
+                    Dim tieneSurtido As Boolean = colsNorm.Any(Function(c) c.Contains("SURTIDO") OrElse c.Contains("CANTIDAD"))
+                    Dim tieneCedula As Boolean = colsNorm.Any(Function(c) c.Contains("CEDULA"))
+                    Dim tieneNombreMed As Boolean = colsNorm.Any(Function(c) c.Contains("NOMBREMED"))
+                    Dim tieneExistencia As Boolean = colsNorm.Any(Function(c) c.Contains("EXISTENCIAACTUAL") OrElse c.Contains("EXISTENCIA"))
+                    Dim tieneAware As Boolean = colsNorm.Any(Function(c) c.Contains("AWARE"))
+
+                    Dim tablaDestino As String = ""
+
+                    If moduloSugerido = "Entradas" AndAlso (tieneFactura OrElse tieneProveedor OrElse tieneSurtido OrElse tieneAware) Then
+                        tablaDestino = "Entradas"
+                    ElseIf tieneFactura OrElse (tieneProveedor AndAlso tieneSurtido) Then
+                        tablaDestino = "Entradas"
+                    ElseIf tieneCedula AndAlso tieneNombreMed Then
+                        tablaDestino = "Medicos"
+                    ElseIf tieneProveedor AndAlso tieneRfc AndAlso Not tieneSurtido AndAlso Not tieneFactura Then
+                        tablaDestino = "Proveedores"
+                    ElseIf tieneCedula OrElse colsNorm.Any(Function(c) c.Contains("RECETA") OrElse c.Contains("FOLIO")) Then
+                        tablaDestino = "Salidas"
+                    ElseIf tieneExistencia OrElse tieneAware Then
+                        tablaDestino = "Inventario"
+                    ElseIf moduloSugerido <> "" Then
+                        tablaDestino = moduloSugerido
+                    Else
+                        MessageBox.Show("No se reconoció automáticamente el formato del archivo CSV." & vbCrLf &
+                                        "Encabezados detectados: " & String.Join(", ", colsNorm),
+                                        "Formato Inválido", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        Return
+                    End If
+
+                    ' Pre-lectura para validar filas y detectar advertencias (sin tocar la BD todavía)
+                    Dim filasValidas As New List(Of String())()
+                    Dim filasSinFactura As Integer = 0
+                    Dim filasSurtidoCero As Integer = 0
+                    Dim filaActual As Integer = 1
+
+                    While Not parser.EndOfData
+                        filaActual += 1
+                        Dim datos As String() = parser.ReadFields()
+                        If datos Is Nothing OrElse datos.Length = 0 Then Continue While
+                        If datos.All(Function(x) String.IsNullOrWhiteSpace(x)) Then Continue While
+
+                        filasValidas.Add(datos)
+
+                        If tablaDestino = "Entradas" Then
+                            Dim fac As String = If(datos.Length > 11, datos(11).Trim(), "")
+                            Dim surt As Double = If(datos.Length > 9, ParsearNumeroCSV(datos(9)), 0)
+                            If fac = "" Then filasSinFactura += 1
+                            If surt <= 0 Then filasSurtidoCero += 1
+                        End If
+                    End While
+
+                    If filasValidas.Count = 0 Then
+                        MessageBox.Show("El CSV no contiene filas de datos para importar.", "Sin registros", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                        Return
+                    End If
+
+                    Dim msgConfirm As String = "Se procesará la importación de " & filasValidas.Count & " fila(s) hacia: " & tablaDestino.ToUpper() & "." & vbCrLf &
+                                             "Codificación: " & enc.WebName.ToUpper() & " | Delimitador: '" & If(delimitador = ControlChars.Tab, "TAB", delimitador) & "'"
+
+                    If tablaDestino = "Entradas" AndAlso (filasSinFactura > 0 OrElse filasSurtidoCero > 0) Then
+                        msgConfirm &= vbCrLf & vbCrLf & "Advertencias detectadas en Entradas:"
+                        If filasSinFactura > 0 Then msgConfirm &= vbCrLf & "• Filas sin Factura: " & filasSinFactura
+                        If filasSurtidoCero > 0 Then msgConfirm &= vbCrLf & "• Filas con Surtido <= 0: " & filasSurtidoCero
+                    End If
+
+                    msgConfirm &= vbCrLf & vbCrLf & "¿Deseas continuar?"
+
+                    If MessageBox.Show(msgConfirm, "Confirmar Importación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
                         Dim registros As Integer = 0
+                        Dim omitidosDuplicados As Integer = 0
+
+                        Dim idxSalFecha As Integer = BuscarIndiceColumna(colsNorm, New String() {"FECHA"}, 0)
+                        Dim idxSalCod As Integer = BuscarIndiceColumna(colsNorm, New String() {"CODIGO"}, 1)
+                        Dim idxSalGen As Integer = BuscarIndiceColumna(colsNorm, New String() {"GENERICO"}, 2)
+                        Dim idxSalDis As Integer = BuscarIndiceColumna(colsNorm, New String() {"DISTINTIVO"}, 3)
+                        Dim idxSalPre As Integer = BuscarIndiceColumna(colsNorm, New String() {"PRESENTACION"}, 4)
+                        Dim idxSalAw As Integer = BuscarIndiceColumna(colsNorm, New String() {"AWARE"}, 5)
+                        Dim idxSalLot As Integer = BuscarIndiceColumna(colsNorm, New String() {"LOTE"}, 6)
+                        Dim idxSalCad As Integer = BuscarIndiceColumna(colsNorm, New String() {"CADUCIDAD"}, 7)
+                        Dim idxSalCant As Integer = BuscarIndiceColumna(colsNorm, New String() {"SURTIDO", "CANTIDAD"}, 9)
+                        Dim idxSalMov As Integer = BuscarIndiceColumna(colsNorm, New String() {"MOVIMIENTO"}, 11)
+                        Dim idxSalFol As Integer = BuscarIndiceColumna(colsNorm, New String() {"FOLIO", "RECETA"}, 12)
+                        Dim idxSalCed As Integer = BuscarIndiceColumna(colsNorm, New String() {"CEDULA"}, 13)
+                        Dim idxSalNom As Integer = BuscarIndiceColumna(colsNorm, New String() {"NOMBREMED", "NOMBRE"}, 14)
+                        Dim idxSalDir As Integer = BuscarIndiceColumna(colsNorm, New String() {"DIRECCION"}, 15)
+                        Dim idxSalTel As Integer = BuscarIndiceColumna(colsNorm, New String() {"TELEFONO", "TEL"}, 16)
 
                         Using conexion As New SQLiteConnection(cadenaConexion)
                             conexion.Open()
                             Using transaccion As SQLiteTransaction = conexion.BeginTransaction()
 
-                                While Not parser.EndOfData
-                                    Dim datos As String() = parser.ReadFields()
-                                    If datos Is Nothing OrElse datos.Length = 0 Then Continue While
-
+                                For Each datos In filasValidas
                                     Select Case tablaDestino
                                         Case "Entradas"
-                                            Dim fFecha As String = If(datos.Length > 0, datos(0), DateTime.Now.ToString("dd/MM/yyyy"))
+                                            Dim fFecha As String = If(datos.Length > 0, datos(0).Trim(), DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
                                             Dim fCod As String = If(datos.Length > 1, datos(1).Trim(), "")
                                             Dim fGen As String = If(datos.Length > 2, datos(2).Trim(), "")
                                             Dim fDis As String = If(datos.Length > 3, datos(3).Trim(), "")
                                             Dim fPre As String = If(datos.Length > 4, datos(4).Trim(), "")
-                                            Dim fAw As String = If(datos.Length > 5, datos(5).Trim().ToUpper(), "")
+                                            Dim fAw As String = NormalizarAwareCSV(If(datos.Length > 5, datos(5), ""))
                                             Dim fLot As String = If(datos.Length > 6, datos(6).Trim(), "")
                                             Dim fCad As String = If(datos.Length > 7, datos(7).Trim(), "")
-                                            Dim fCant As Double = If(datos.Length > 8, Val(datos(8)), 0)
-                                            Dim fFac As String = If(datos.Length > 9, datos(9).Trim(), "")
-                                            Dim fProv As String = If(datos.Length > 10, datos(10).Trim(), "")
-                                            Dim fRfc As String = If(datos.Length > 11, datos(11).Trim(), "")
-                                            Dim fDir As String = If(datos.Length > 12, datos(12).Trim(), "")
+                                            Dim fCant As Double = If(datos.Length > 9, ParsearNumeroCSV(datos(9)), 0)
+                                            Dim fFac As String = If(datos.Length > 11, datos(11).Trim(), "")
+                                            Dim fProv As String = If(datos.Length > 12, datos(12).Trim(), "")
+                                            Dim fRfc As String = If(datos.Length > 13, datos(13).Trim(), "")
+                                            Dim fDir As String = If(datos.Length > 14, datos(14).Trim(), "")
 
-                                            If fCod = "" Then Continue While
+                                            If fCod = "" Then Continue For
+
+                                            ' Evitar duplicar movimientos idénticos al reimportar el mismo CSV
+                                            Dim existeDup As Integer = 0
+                                            Using cmdDup As New SQLiteCommand("SELECT COUNT(*) FROM Entradas WHERE Fecha = @f AND Codigo = @c AND Lote = @l AND Surtido = @s AND Factura = @fac AND Proveedor = @prov", conexion, transaccion)
+                                                cmdDup.Parameters.AddWithValue("@f", fFecha)
+                                                cmdDup.Parameters.AddWithValue("@c", fCod)
+                                                cmdDup.Parameters.AddWithValue("@l", fLot)
+                                                cmdDup.Parameters.AddWithValue("@s", fCant)
+                                                cmdDup.Parameters.AddWithValue("@fac", fFac)
+                                                cmdDup.Parameters.AddWithValue("@prov", fProv)
+                                                existeDup = Convert.ToInt32(cmdDup.ExecuteScalar())
+                                            End Using
+
+                                            If existeDup > 0 Then
+                                                omitidosDuplicados += 1
+                                                Continue For
+                                            End If
 
                                             Dim exisActual As Double = 0
-                                            Dim cmdEx As New SQLiteCommand("SELECT ExistenciaActual FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
-                                            cmdEx.Parameters.AddWithValue("@cod", fCod)
-                                            Dim objEx = cmdEx.ExecuteScalar()
-                                            If objEx IsNot Nothing AndAlso Not IsDBNull(objEx) Then
-                                                exisActual = Convert.ToDouble(objEx)
-                                            Else
-                                                Dim cmdNuevoMed As New SQLiteCommand("INSERT INTO Inventario (Codigo, Generico, Distintivo, Presentacion, AWARE, ExistenciaActual) VALUES (@c, @g, @d, @p, @a, 0)", conexion, transaccion)
-                                                cmdNuevoMed.Parameters.AddWithValue("@c", fCod)
-                                                cmdNuevoMed.Parameters.AddWithValue("@g", fGen)
-                                                cmdNuevoMed.Parameters.AddWithValue("@d", fDis)
-                                                cmdNuevoMed.Parameters.AddWithValue("@p", fPre)
-                                                cmdNuevoMed.Parameters.AddWithValue("@a", fAw)
-                                                cmdNuevoMed.ExecuteNonQuery()
-                                            End If
+                                            Using cmdEx As New SQLiteCommand("SELECT ExistenciaActual FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
+                                                cmdEx.Parameters.AddWithValue("@cod", fCod)
+                                                Dim objEx = cmdEx.ExecuteScalar()
+                                                If objEx IsNot Nothing AndAlso Not IsDBNull(objEx) Then
+                                                    exisActual = Convert.ToDouble(objEx)
+                                                Else
+                                                    Using cmdNuevoMed As New SQLiteCommand("INSERT INTO Inventario (Codigo, Generico, Distintivo, Presentacion, AWARE, ExistenciaActual) VALUES (@c, @g, @d, @p, @a, 0)", conexion, transaccion)
+                                                        cmdNuevoMed.Parameters.AddWithValue("@c", fCod)
+                                                        cmdNuevoMed.Parameters.AddWithValue("@g", fGen)
+                                                        cmdNuevoMed.Parameters.AddWithValue("@d", fDis)
+                                                        cmdNuevoMed.Parameters.AddWithValue("@p", fPre)
+                                                        cmdNuevoMed.Parameters.AddWithValue("@a", fAw)
+                                                        cmdNuevoMed.ExecuteNonQuery()
+                                                    End Using
+                                                End If
+                                            End Using
 
                                             Dim nuevoSaldo As Double = exisActual + fCant
 
-                                            Dim cmdEnt As New SQLiteCommand("INSERT INTO Entradas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Factura, Proveedor, RFC, Direccion) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14)", conexion, transaccion)
-                                            cmdEnt.Parameters.AddWithValue("@p0", fFecha)
-                                            cmdEnt.Parameters.AddWithValue("@p1", fCod)
-                                            cmdEnt.Parameters.AddWithValue("@p2", fGen)
-                                            cmdEnt.Parameters.AddWithValue("@p3", fDis)
-                                            cmdEnt.Parameters.AddWithValue("@p4", fPre)
-                                            cmdEnt.Parameters.AddWithValue("@p5", fAw)
-                                            cmdEnt.Parameters.AddWithValue("@p6", fLot)
-                                            cmdEnt.Parameters.AddWithValue("@p7", fCad)
-                                            cmdEnt.Parameters.AddWithValue("@p8", exisActual)
-                                            cmdEnt.Parameters.AddWithValue("@p9", fCant)
-                                            cmdEnt.Parameters.AddWithValue("@p10", nuevoSaldo)
-                                            cmdEnt.Parameters.AddWithValue("@p11", fFac)
-                                            cmdEnt.Parameters.AddWithValue("@p12", fProv)
-                                            cmdEnt.Parameters.AddWithValue("@p13", fRfc)
-                                            cmdEnt.Parameters.AddWithValue("@p14", fDir)
-                                            cmdEnt.ExecuteNonQuery()
+                                            Using cmdEnt As New SQLiteCommand("INSERT INTO Entradas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Factura, Proveedor, RFC, Direccion) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14)", conexion, transaccion)
+                                                cmdEnt.Parameters.AddWithValue("@p0", fFecha)
+                                                cmdEnt.Parameters.AddWithValue("@p1", fCod)
+                                                cmdEnt.Parameters.AddWithValue("@p2", fGen)
+                                                cmdEnt.Parameters.AddWithValue("@p3", fDis)
+                                                cmdEnt.Parameters.AddWithValue("@p4", fPre)
+                                                cmdEnt.Parameters.AddWithValue("@p5", fAw)
+                                                cmdEnt.Parameters.AddWithValue("@p6", fLot)
+                                                cmdEnt.Parameters.AddWithValue("@p7", fCad)
+                                                cmdEnt.Parameters.AddWithValue("@p8", exisActual)
+                                                cmdEnt.Parameters.AddWithValue("@p9", fCant)
+                                                cmdEnt.Parameters.AddWithValue("@p10", nuevoSaldo)
+                                                cmdEnt.Parameters.AddWithValue("@p11", fFac)
+                                                cmdEnt.Parameters.AddWithValue("@p12", fProv)
+                                                cmdEnt.Parameters.AddWithValue("@p13", fRfc)
+                                                cmdEnt.Parameters.AddWithValue("@p14", fDir)
+                                                cmdEnt.ExecuteNonQuery()
+                                            End Using
 
-                                            Dim cmdUpdStock As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conexion, transaccion)
-                                            cmdUpdStock.Parameters.AddWithValue("@saldo", nuevoSaldo)
-                                            cmdUpdStock.Parameters.AddWithValue("@cod", fCod)
-                                            cmdUpdStock.ExecuteNonQuery()
+                                            Using cmdUpdStock As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = @saldo, AWARE = CASE WHEN @aw <> 'NO ASIGNADO' THEN @aw ELSE AWARE END WHERE Codigo = @cod", conexion, transaccion)
+                                                cmdUpdStock.Parameters.AddWithValue("@saldo", nuevoSaldo)
+                                                cmdUpdStock.Parameters.AddWithValue("@aw", fAw)
+                                                cmdUpdStock.Parameters.AddWithValue("@cod", fCod)
+                                                cmdUpdStock.ExecuteNonQuery()
+                                            End Using
+
+                                            ' Registrar o actualizar proveedor en el catálogo automáticamente
+                                            If fProv <> "" Then
+                                                Using cmdProvAuto As New SQLiteCommand("INSERT INTO Proveedores (Proveedor, RFC, Direccion) VALUES (@p0, @p1, @p2) ON CONFLICT(Proveedor) DO UPDATE SET RFC = CASE WHEN @p1 <> '' THEN @p1 ELSE RFC END, Direccion = CASE WHEN @p2 <> '' THEN @p2 ELSE Direccion END", conexion, transaccion)
+                                                    cmdProvAuto.Parameters.AddWithValue("@p0", fProv)
+                                                    cmdProvAuto.Parameters.AddWithValue("@p1", fRfc)
+                                                    cmdProvAuto.Parameters.AddWithValue("@p2", fDir)
+                                                    cmdProvAuto.ExecuteNonQuery()
+                                                End Using
+                                            End If
 
                                         Case "Salidas"
-                                            Dim fFecha As String = If(datos.Length > 0, datos(0), DateTime.Now.ToString("dd/MM/yyyy"))
-                                            Dim fCod As String = If(datos.Length > 1, datos(1).Trim(), "")
-                                            Dim fGen As String = If(datos.Length > 2, datos(2).Trim(), "")
-                                            Dim fDis As String = If(datos.Length > 3, datos(3).Trim(), "")
-                                            Dim fPre As String = If(datos.Length > 4, datos(4).Trim(), "")
-                                            Dim fAw As String = If(datos.Length > 5, datos(5).Trim().ToUpper(), "")
-                                            Dim fLot As String = If(datos.Length > 6, datos(6).Trim(), "")
-                                            Dim fCad As String = If(datos.Length > 7, datos(7).Trim(), "")
-                                            Dim fCant As Double = If(datos.Length > 8, Val(datos(8)), 0)
-                                            Dim fMov As String = If(datos.Length > 9, datos(9).Trim(), "RECETA")
-                                            Dim fFol As String = If(datos.Length > 10, datos(10).Trim(), "")
-                                            Dim fCed As String = If(datos.Length > 11, datos(11).Trim(), "")
-                                            Dim fNom As String = If(datos.Length > 12, datos(12).Trim(), "")
-                                            Dim fDir As String = If(datos.Length > 13, datos(13).Trim(), "")
-                                            Dim fTel As String = If(datos.Length > 14, datos(14).Trim(), "")
+                                            ' Mapeo dinámico por encabezado (compatible con CSV exportado de 17 cols y plantillas de 15 cols)
+                                            Dim fFecha As String = If(idxSalFecha >= 0 AndAlso datos.Length > idxSalFecha, datos(idxSalFecha).Trim(), DateTime.Now.ToString("dd/MM/yyyy"))
+                                            Dim fCod As String = If(idxSalCod >= 0 AndAlso datos.Length > idxSalCod, datos(idxSalCod).Trim(), "")
+                                            Dim fGen As String = If(idxSalGen >= 0 AndAlso datos.Length > idxSalGen, datos(idxSalGen).Trim(), "")
+                                            Dim fDis As String = If(idxSalDis >= 0 AndAlso datos.Length > idxSalDis, datos(idxSalDis).Trim(), "")
+                                            Dim fPre As String = If(idxSalPre >= 0 AndAlso datos.Length > idxSalPre, datos(idxSalPre).Trim(), "")
+                                            Dim fAw As String = NormalizarAwareCSV(If(idxSalAw >= 0 AndAlso datos.Length > idxSalAw, datos(idxSalAw), ""))
+                                            Dim fLot As String = If(idxSalLot >= 0 AndAlso datos.Length > idxSalLot, datos(idxSalLot).Trim(), "")
+                                            Dim fCad As String = If(idxSalCad >= 0 AndAlso datos.Length > idxSalCad, datos(idxSalCad).Trim(), "")
+                                            Dim fCant As Double = If(idxSalCant >= 0 AndAlso datos.Length > idxSalCant, ParsearNumeroCSV(datos(idxSalCant)), 0)
+                                            Dim fMov As String = If(idxSalMov >= 0 AndAlso datos.Length > idxSalMov AndAlso datos(idxSalMov).Trim() <> "", datos(idxSalMov).Trim(), "RECETA")
+                                            Dim fFol As String = If(idxSalFol >= 0 AndAlso datos.Length > idxSalFol, datos(idxSalFol).Trim(), "")
+                                            Dim fCed As String = If(idxSalCed >= 0 AndAlso datos.Length > idxSalCed, datos(idxSalCed).Trim(), "")
+                                            Dim fNom As String = If(idxSalNom >= 0 AndAlso datos.Length > idxSalNom, datos(idxSalNom).Trim(), "")
+                                            Dim fDir As String = If(idxSalDir >= 0 AndAlso datos.Length > idxSalDir, datos(idxSalDir).Trim(), "")
+                                            Dim fTel As String = If(idxSalTel >= 0 AndAlso datos.Length > idxSalTel, datos(idxSalTel).Trim(), "")
 
-                                            If fCod = "" Then Continue While
+                                            If fCod = "" Then Continue For
 
                                             Dim exisActual As Double = 0
-                                            Dim cmdEx As New SQLiteCommand("SELECT ExistenciaActual FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
-                                            cmdEx.Parameters.AddWithValue("@cod", fCod)
-                                            Dim objEx = cmdEx.ExecuteScalar()
-                                            If objEx IsNot Nothing AndAlso Not IsDBNull(objEx) Then
-                                                exisActual = Convert.ToDouble(objEx)
-                                            End If
+                                            Using cmdEx As New SQLiteCommand("SELECT ExistenciaActual FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
+                                                cmdEx.Parameters.AddWithValue("@cod", fCod)
+                                                Dim objEx = cmdEx.ExecuteScalar()
+                                                If objEx IsNot Nothing AndAlso Not IsDBNull(objEx) Then
+                                                    exisActual = Convert.ToDouble(objEx)
+                                                End If
+                                            End Using
 
                                             Dim nuevoSaldo As Double = exisActual - fCant
 
-                                            Dim cmdSal As New SQLiteCommand("INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16)", conexion, transaccion)
-                                            cmdSal.Parameters.AddWithValue("@p0", fFecha)
-                                            cmdSal.Parameters.AddWithValue("@p1", fCod)
-                                            cmdSal.Parameters.AddWithValue("@p2", fGen)
-                                            cmdSal.Parameters.AddWithValue("@p3", fDis)
-                                            cmdSal.Parameters.AddWithValue("@p4", fPre)
-                                            cmdSal.Parameters.AddWithValue("@p5", fAw)
-                                            cmdSal.Parameters.AddWithValue("@p6", fLot)
-                                            cmdSal.Parameters.AddWithValue("@p7", fCad)
-                                            cmdSal.Parameters.AddWithValue("@p8", exisActual)
-                                            cmdSal.Parameters.AddWithValue("@p9", fCant)
-                                            cmdSal.Parameters.AddWithValue("@p10", nuevoSaldo)
-                                            cmdSal.Parameters.AddWithValue("@p11", fMov)
-                                            cmdSal.Parameters.AddWithValue("@p12", fFol)
-                                            cmdSal.Parameters.AddWithValue("@p13", fCed)
-                                            cmdSal.Parameters.AddWithValue("@p14", fNom)
-                                            cmdSal.Parameters.AddWithValue("@p15", fDir)
-                                            cmdSal.Parameters.AddWithValue("@p16", fTel)
-                                            cmdSal.ExecuteNonQuery()
+                                            Using cmdSal As New SQLiteCommand("INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16)", conexion, transaccion)
+                                                cmdSal.Parameters.AddWithValue("@p0", fFecha)
+                                                cmdSal.Parameters.AddWithValue("@p1", fCod)
+                                                cmdSal.Parameters.AddWithValue("@p2", fGen)
+                                                cmdSal.Parameters.AddWithValue("@p3", fDis)
+                                                cmdSal.Parameters.AddWithValue("@p4", fPre)
+                                                cmdSal.Parameters.AddWithValue("@p5", fAw)
+                                                cmdSal.Parameters.AddWithValue("@p6", fLot)
+                                                cmdSal.Parameters.AddWithValue("@p7", fCad)
+                                                cmdSal.Parameters.AddWithValue("@p8", exisActual)
+                                                cmdSal.Parameters.AddWithValue("@p9", fCant)
+                                                cmdSal.Parameters.AddWithValue("@p10", nuevoSaldo)
+                                                cmdSal.Parameters.AddWithValue("@p11", fMov)
+                                                cmdSal.Parameters.AddWithValue("@p12", fFol)
+                                                cmdSal.Parameters.AddWithValue("@p13", fCed)
+                                                cmdSal.Parameters.AddWithValue("@p14", fNom)
+                                                cmdSal.Parameters.AddWithValue("@p15", fDir)
+                                                cmdSal.Parameters.AddWithValue("@p16", fTel)
+                                                cmdSal.ExecuteNonQuery()
+                                            End Using
 
-                                            Dim cmdUpdStock As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conexion, transaccion)
-                                            cmdUpdStock.Parameters.AddWithValue("@saldo", nuevoSaldo)
-                                            cmdUpdStock.Parameters.AddWithValue("@cod", fCod)
-                                            cmdUpdStock.ExecuteNonQuery()
+                                            Using cmdUpdStock As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conexion, transaccion)
+                                                cmdUpdStock.Parameters.AddWithValue("@saldo", nuevoSaldo)
+                                                cmdUpdStock.Parameters.AddWithValue("@cod", fCod)
+                                                cmdUpdStock.ExecuteNonQuery()
+                                            End Using
 
                                         Case "Inventario"
                                             Dim insertInv As String = "INSERT INTO Inventario (Codigo, Generico, Distintivo, Presentacion, AWARE, ExistenciaActual) VALUES (@p0, @p1, @p2, @p3, @p4, @p5) ON CONFLICT(Codigo) DO UPDATE SET Generico=@p1, Distintivo=@p2, Presentacion=@p3, AWARE=@p4, ExistenciaActual=@p5"
-                                            Dim cmdInv As New SQLiteCommand(insertInv, conexion, transaccion)
-                                            cmdInv.Parameters.AddWithValue("@p0", If(datos.Length > 0, datos(0).Trim(), ""))
-                                            cmdInv.Parameters.AddWithValue("@p1", If(datos.Length > 1, datos(1).Trim(), ""))
-                                            cmdInv.Parameters.AddWithValue("@p2", If(datos.Length > 2, datos(2).Trim(), ""))
-                                            cmdInv.Parameters.AddWithValue("@p3", If(datos.Length > 3, datos(3).Trim(), ""))
-                                            cmdInv.Parameters.AddWithValue("@p4", If(datos.Length > 4, datos(4).Trim().ToUpper(), ""))
-                                            cmdInv.Parameters.AddWithValue("@p5", If(datos.Length > 5, Val(datos(5)), 0))
-                                            cmdInv.ExecuteNonQuery()
+                                            Using cmdInv As New SQLiteCommand(insertInv, conexion, transaccion)
+                                                cmdInv.Parameters.AddWithValue("@p0", If(datos.Length > 0, datos(0).Trim(), ""))
+                                                cmdInv.Parameters.AddWithValue("@p1", If(datos.Length > 1, datos(1).Trim(), ""))
+                                                cmdInv.Parameters.AddWithValue("@p2", If(datos.Length > 2, datos(2).Trim(), ""))
+                                                cmdInv.Parameters.AddWithValue("@p3", If(datos.Length > 3, datos(3).Trim(), ""))
+                                                cmdInv.Parameters.AddWithValue("@p4", NormalizarAwareCSV(If(datos.Length > 4, datos(4), "")))
+                                                cmdInv.Parameters.AddWithValue("@p5", If(datos.Length > 5, ParsearNumeroCSV(datos(5)), 0))
+                                                cmdInv.ExecuteNonQuery()
+                                            End Using
 
                                         Case "Proveedores"
                                             Dim insertProv As String = "INSERT INTO Proveedores (Proveedor, RFC, Direccion) VALUES (@p0, @p1, @p2) ON CONFLICT(Proveedor) DO UPDATE SET RFC=@p1, Direccion=@p2"
-                                            Dim cmdProv As New SQLiteCommand(insertProv, conexion, transaccion)
-                                            cmdProv.Parameters.AddWithValue("@p0", If(datos.Length > 0, datos(0).Trim(), ""))
-                                            cmdProv.Parameters.AddWithValue("@p1", If(datos.Length > 1, datos(1).Trim(), ""))
-                                            cmdProv.Parameters.AddWithValue("@p2", If(datos.Length > 2, datos(2).Trim(), ""))
-                                            cmdProv.ExecuteNonQuery()
+                                            Using cmdProv As New SQLiteCommand(insertProv, conexion, transaccion)
+                                                cmdProv.Parameters.AddWithValue("@p0", If(datos.Length > 0, datos(0).Trim(), ""))
+                                                cmdProv.Parameters.AddWithValue("@p1", If(datos.Length > 1, datos(1).Trim(), ""))
+                                                cmdProv.Parameters.AddWithValue("@p2", If(datos.Length > 2, datos(2).Trim(), ""))
+                                                cmdProv.ExecuteNonQuery()
+                                            End Using
 
                                         Case "Medicos"
-                                            Dim insertMed As String = "INSERT INTO Medicos (Cedula, NombreMed, Calle, NoInt, NoExt, Colonia, Ciudad, Estado, CP, Pais, Tel) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10) ON CONFLICT(Cedula) DO UPDATE SET NombreMed=@p1, Tel=@p10"
-                                            Dim cmdMed As New SQLiteCommand(insertMed, conexion, transaccion)
-                                            For j As Integer = 0 To 10
-                                                cmdMed.Parameters.AddWithValue("@p" & j, If(datos.Length > j, datos(j).Trim(), ""))
-                                            Next
-                                            cmdMed.ExecuteNonQuery()
+                                            Dim insertMed As String = "INSERT INTO Medicos (Cedula, NombreMed, Calle, NoInt, NoExt, Colonia, Ciudad, Estado, CP, Pais, Tel) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10) ON CONFLICT(Cedula) DO UPDATE SET NombreMed=@p1, Calle=@p2, NoInt=@p3, NoExt=@p4, Colonia=@p5, Ciudad=@p6, Estado=@p7, CP=@p8, Pais=@p9, Tel=@p10"
+                                            Using cmdMed As New SQLiteCommand(insertMed, conexion, transaccion)
+                                                For j As Integer = 0 To 10
+                                                    cmdMed.Parameters.AddWithValue("@p" & j, If(datos.Length > j, datos(j).Trim(), ""))
+                                                Next
+                                                cmdMed.ExecuteNonQuery()
+                                            End Using
                                     End Select
 
                                     registros += 1
-                                End While
+                                Next
 
                                 transaccion.Commit()
                             End Using
                         End Using
 
-                        MessageBox.Show("¡Éxito! Se importaron " & registros & " registros en " & tablaDestino & ".", "Finalizado", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                        Dim msgFinal As String = "¡Éxito! Se importaron " & registros & " registro(s) en " & tablaDestino & "."
+                        If omitidosDuplicados > 0 Then
+                            msgFinal &= vbCrLf & "Se omitieron " & omitidosDuplicados & " fila(s) duplicada(s) ya registradas."
+                        End If
+                        MessageBox.Show(msgFinal, "Finalizado", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
                         If pnlModuloTablas.Visible Then
-                            If tablaDestino = "Entradas" Then
-                                ConfigurarTablaEntradas()
-                            ElseIf tablaDestino = "Salidas" Then
-                                ConfigurarTablaSalidas()
-                            ElseIf tablaDestino = "Inventario" Then
-                                ConfigurarTablaInventario()
-                            ElseIf tablaDestino = "Proveedores" Then
-                                ConfigurarTablaProveedores()
-                            ElseIf tablaDestino = "Medicos" Then
-                                ConfigurarTablaMedicos()
-                            End If
+                            Select Case tablaDestino
+                                Case "Entradas" : ConfigurarTablaEntradas()
+                                Case "Salidas" : ConfigurarTablaSalidas()
+                                Case "Inventario" : ConfigurarTablaInventario()
+                                Case "Proveedores" : ConfigurarTablaProveedores()
+                                Case "Medicos" : ConfigurarTablaMedicos()
+                            End Select
                         End If
                     End If
                 End Using
@@ -2750,7 +3062,7 @@ Public Class Form1
     ' 16. EVENTOS DE ELIMINACIÓN Y REVERSIÓN (CELL CLICK)
     ' =========================================================
     Private Sub DataGridView1_CellClick(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellClick
-        If e.RowIndex >= 0 AndAlso DataGridView1.Columns(e.ColumnIndex).Name = "AccionRevertir" Then
+        If e.RowIndex >= 0 AndAlso e.ColumnIndex >= 0 AndAlso DataGridView1.Columns(e.ColumnIndex).Name = "AccionRevertir" Then
 
             If Not SesionActual.EsAdmin() Then
                 MessageBox.Show("Acceso Restringido:" & vbCrLf & "Solo los usuarios con rol de Administrador pueden eliminar registros o revertir movimientos.",

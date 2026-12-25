@@ -110,6 +110,14 @@ Public Class FormLogin
 
         Me.AcceptButton = btnIngresar
         Me.CancelButton = btnSalir
+
+        Try
+            ConfigDB.InicializarBaseDatos()
+        Catch ex As Exception
+            MessageBox.Show(
+                "Error al inicializar la base de datos:" & vbCrLf & ex.Message,
+                "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 
     Private Sub FormLogin_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
@@ -133,38 +141,33 @@ Public Class FormLogin
             Return
         End If
 
-        If String.IsNullOrWhiteSpace(Form1.cadenaConexion) Then
-            MessageBox.Show(
-                "La ruta de la base de datos no está inicializada." & vbCrLf &
-                "Asegúrate de iniciar el sistema desde Form1.",
-                "Error de Configuración", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            Return
-        End If
-
         Try
-            Using con As New SQLiteConnection(Form1.cadenaConexion)
+            Using con As New SQLiteConnection(ConfigDB.CadenaConexion)
                 con.Open()
 
-                Dim consulta As String = "SELECT Id, Usuario, Nombre, Rol FROM Usuarios WHERE UPPER(Usuario) = @u AND Password = @p LIMIT 1"
+                Dim consulta As String = "SELECT Id, Usuario, Nombre, Rol, Password FROM Usuarios WHERE UPPER(Usuario) = @u LIMIT 1"
                 Using cmd As New SQLiteCommand(consulta, con)
                     cmd.Parameters.AddWithValue("@u", user.ToUpper())
-                    cmd.Parameters.AddWithValue("@p", pass)
 
                     Using lector As SQLiteDataReader = cmd.ExecuteReader()
                         If lector.Read() Then
-                            SesionActual.IdUsuario = Convert.ToInt32(lector("Id"))
-                            SesionActual.Usuario = lector("Usuario").ToString()
-                            SesionActual.NombreCompleto = If(IsDBNull(lector("Nombre")), "", lector("Nombre").ToString())
-                            SesionActual.Rol = If(IsDBNull(lector("Rol")), "", lector("Rol").ToString().ToUpper())
+                            Dim passGuardada As String = lector("Password").ToString()
+                            If SeguridadHelper.VerificarPassword(pass, passGuardada) Then
+                                SesionActual.IdUsuario = Convert.ToInt32(lector("Id"))
+                                SesionActual.Usuario = lector("Usuario").ToString()
+                                SesionActual.NombreCompleto = If(IsDBNull(lector("Nombre")), "", lector("Nombre").ToString())
+                                SesionActual.Rol = If(IsDBNull(lector("Rol")), "", lector("Rol").ToString().ToUpper())
 
-                            Me.DialogResult = DialogResult.OK
-                            Me.Close()
-                        Else
-                            txtPassword.Clear()
-                            txtPassword.Focus()
-                            lblError.Text = "Credenciales incorrectas."
-                            lblError.Visible = True
+                                Me.DialogResult = DialogResult.OK
+                                Me.Close()
+                                Return
+                            End If
                         End If
+
+                        txtPassword.Clear()
+                        txtPassword.Focus()
+                        lblError.Text = "Credenciales incorrectas."
+                        lblError.Visible = True
                     End Using
                 End Using
             End Using

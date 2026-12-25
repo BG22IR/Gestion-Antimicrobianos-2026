@@ -22,6 +22,13 @@ Public Class FormUsuarios
         Me.MinimizeBox = False
         Me.BackColor = Drawing.Color.White
 
+        Try
+            ConfigDB.InicializarBaseDatos()
+        Catch ex As Exception
+            MessageBox.Show("Error al inicializar la base de datos:" & vbCrLf & ex.Message,
+                            "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+
         ConfigurarInterfaz()
         CargarListaUsuarios()
     End Sub
@@ -55,10 +62,11 @@ Public Class FormUsuarios
         txtUsuario.Size = New Size(250, 26)
         txtUsuario.Font = New Font("Segoe UI", 10.0F)
 
-        Dim lblPass As New Label With {.Text = "Contraseña:", .Location = New Point(15, 135), .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold), .AutoSize = True}
+        Dim lblPass As New Label With {.Text = "Contraseña (vacío = conservar):", .Location = New Point(15, 135), .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold), .AutoSize = True}
         txtPassword.Location = New Point(15, 155)
         txtPassword.Size = New Size(250, 26)
         txtPassword.Font = New Font("Segoe UI", 10.0F)
+        txtPassword.UseSystemPasswordChar = True
 
         Dim lblRol As New Label With {.Text = "Rol / Nivel de Acceso:", .Location = New Point(15, 195), .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold), .AutoSize = True}
         cmbRol.Location = New Point(15, 215)
@@ -127,248 +135,177 @@ Public Class FormUsuarios
         dgvUsuarios.ColumnHeadersDefaultCellStyle.ForeColor = Drawing.Color.White
         dgvUsuarios.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)
         dgvUsuarios.ColumnHeadersHeight = 40
-        dgvUsuarios.DefaultCellStyle.Font = New Font("Segoe UI", 9.5F)
-        dgvUsuarios.RowTemplate.Height = 36
-        dgvUsuarios.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal
-        dgvUsuarios.GridColor = Drawing.Color.FromArgb(203, 213, 225)
-        dgvUsuarios.AlternatingRowsDefaultCellStyle.BackColor = Drawing.Color.FromArgb(241, 245, 249)
-        AddHandler dgvUsuarios.CellClick, AddressOf DgvUsuarios_CellClick
+        dgvUsuarios.RowTemplate.Height = 32
+        dgvUsuarios.AlternatingRowsDefaultCellStyle.BackColor = Drawing.Color.FromArgb(248, 250, 252)
+
+        AddHandler dgvUsuarios.CellClick, AddressOf dgvUsuarios_CellClick
         Me.Controls.Add(dgvUsuarios)
     End Sub
 
-    Private Sub CargarListaUsuarios()
-        If String.IsNullOrWhiteSpace(Form1.cadenaConexion) Then
-            MessageBox.Show(
-                "La ruta de la base de datos no está inicializada." & vbCrLf &
-                "Asegúrate de iniciar el sistema desde Form1.",
-                "Error de Configuración", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            Return
-        End If
+    Private Sub RedondearPanelBorde(pnl As Panel, radio As Integer, colorBorde As Color, grosor As Single)
+        AddHandler pnl.Paint, Sub(s, e)
+                                  e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                                  Dim rect As New Rectangle(0, 0, pnl.Width - 1, pnl.Height - 1)
+                                  Using path As New GraphicsPath()
+                                      Dim d As Integer = radio * 2
+                                      path.AddArc(rect.X, rect.Y, d, d, 180, 90)
+                                      path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90)
+                                      path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90)
+                                      path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90)
+                                      path.CloseFigure()
+                                      Using pen As New Pen(colorBorde, grosor)
+                                          e.Graphics.DrawPath(pen, path)
+                                      End Using
+                                  End Using
+                              End Sub
+    End Sub
 
+    Private Sub CargarListaUsuarios()
         Try
-            Dim dt As New DataTable()
-            Using con As New SQLiteConnection(Form1.cadenaConexion)
+            Using con As New SQLiteConnection(ConfigDB.CadenaConexion)
                 con.Open()
-                Using cmd As New SQLiteCommand("SELECT Id, Nombre, Usuario, Password, Rol FROM Usuarios ORDER BY Id ASC", con)
-                    Using da As New SQLiteDataAdapter(cmd)
-                        da.Fill(dt)
-                    End Using
+                Dim sql As String = "SELECT Id, Usuario, Nombre, Rol FROM Usuarios ORDER BY Id"
+                Using da As New SQLiteDataAdapter(sql, con)
+                    Dim dt As New DataTable()
+                    da.Fill(dt)
+                    dgvUsuarios.DataSource = dt
+                    If dgvUsuarios.Columns.Contains("Id") Then
+                        dgvUsuarios.Columns("Id").Width = 45
+                    End If
                 End Using
             End Using
-
-            dgvUsuarios.DataSource = dt
-            If dgvUsuarios.Columns.Contains("Id") Then dgvUsuarios.Columns("Id").Visible = False
-            If dgvUsuarios.Columns.Contains("Password") Then dgvUsuarios.Columns("Password").Visible = False
-            If dgvUsuarios.Columns.Contains("Nombre") Then
-                dgvUsuarios.Columns("Nombre").HeaderText = "Nombre Completo"
-                dgvUsuarios.Columns("Nombre").FillWeight = 40
-            End If
-            If dgvUsuarios.Columns.Contains("Usuario") Then
-                dgvUsuarios.Columns("Usuario").HeaderText = "Usuario"
-                dgvUsuarios.Columns("Usuario").FillWeight = 30
-            End If
-            If dgvUsuarios.Columns.Contains("Rol") Then
-                dgvUsuarios.Columns("Rol").HeaderText = "Rol"
-                dgvUsuarios.Columns("Rol").FillWeight = 30
-            End If
         Catch ex As Exception
-            MessageBox.Show(
-                "Error al cargar la lista de usuarios:" & vbCrLf & vbCrLf &
-                ex.Message,
-                "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            MessageBox.Show("Error al cargar la lista de usuarios:" & vbCrLf & ex.Message,
+                            "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
 
-    Private Sub DgvUsuarios_CellClick(sender As Object, e As DataGridViewCellEventArgs)
-        If e.RowIndex < 0 Then Return
+    Private Sub dgvUsuarios_CellClick(sender As Object, e As DataGridViewCellEventArgs)
+        If e.RowIndex < 0 OrElse dgvUsuarios.Rows.Count = 0 Then Return
 
-        Dim row As DataGridViewRow = dgvUsuarios.Rows(e.RowIndex)
-        If row.Cells("Id").Value Is Nothing OrElse IsDBNull(row.Cells("Id").Value) Then Return
+        Dim fila As DataGridViewRow = dgvUsuarios.Rows(e.RowIndex)
+        idUsuarioSeleccionado = Convert.ToInt32(fila.Cells("Id").Value)
+        txtUsuario.Text = fila.Cells("Usuario").Value.ToString()
+        txtNombre.Text = If(IsDBNull(fila.Cells("Nombre").Value), "", fila.Cells("Nombre").Value.ToString())
+        txtPassword.Clear()
 
-        idUsuarioSeleccionado = Convert.ToInt32(row.Cells("Id").Value)
-        txtNombre.Text = If(IsDBNull(row.Cells("Nombre").Value), "", row.Cells("Nombre").Value.ToString())
-        txtUsuario.Text = If(IsDBNull(row.Cells("Usuario").Value), "", row.Cells("Usuario").Value.ToString())
-        txtPassword.Text = If(IsDBNull(row.Cells("Password").Value), "", row.Cells("Password").Value.ToString())
-
-        Dim rolVal As String = If(IsDBNull(row.Cells("Rol").Value), "USUARIO", row.Cells("Rol").Value.ToString().Trim().ToUpper())
-        If cmbRol.Items.Contains(rolVal) Then
-            cmbRol.SelectedItem = rolVal
+        Dim rol As String = If(IsDBNull(fila.Cells("Rol").Value), "USUARIO", fila.Cells("Rol").Value.ToString().ToUpper())
+        If cmbRol.Items.Contains(rol) Then
+            cmbRol.SelectedItem = rol
         Else
             cmbRol.SelectedIndex = 1
         End If
-
-        btnGuardar.Text = "🔄 Actualizar Usuario"
     End Sub
 
-    Private Sub btnNuevo_Click(sender As Object, e As EventArgs) Handles btnNuevo.Click
-        LimpiarCampos()
-    End Sub
-
-    Private Sub LimpiarCampos()
+    Private Sub LimpiarFormulario()
         idUsuarioSeleccionado = 0
         txtNombre.Clear()
         txtUsuario.Clear()
         txtPassword.Clear()
         cmbRol.SelectedIndex = 1
-        btnGuardar.Text = "💾 Guardar Usuario"
         txtNombre.Focus()
     End Sub
 
+    Private Sub btnNuevo_Click(sender As Object, e As EventArgs) Handles btnNuevo.Click
+        LimpiarFormulario()
+    End Sub
+
     Private Sub btnGuardar_Click(sender As Object, e As EventArgs) Handles btnGuardar.Click
-        Dim nom As String = txtNombre.Text.Trim()
-        Dim usr As String = txtUsuario.Text.Trim()
+        Dim nombre As String = txtNombre.Text.Trim()
+        Dim usuario As String = txtUsuario.Text.Trim().ToUpper()
         Dim pass As String = txtPassword.Text
-        Dim rol As String = If(cmbRol.SelectedItem IsNot Nothing, cmbRol.SelectedItem.ToString(), "USUARIO")
+        Dim rol As String = If(cmbRol.SelectedItem IsNot Nothing, cmbRol.SelectedItem.ToString().ToUpper(), "USUARIO")
 
-        If nom = "" OrElse usr = "" OrElse pass = "" Then
-            MessageBox.Show("Por favor completa todos los campos.", "Campos vacíos", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        If usuario = "" Then
+            MessageBox.Show("El nombre de usuario es obligatorio.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtUsuario.Focus()
             Return
         End If
 
-        If idUsuarioSeleccionado = 1 AndAlso rol <> "ADMIN" Then
-            MessageBox.Show("No es posible cambiar el rol del Administrador Principal.", "Acción Denegada", MessageBoxButtons.OK, MessageBoxIcon.Stop)
-            cmbRol.SelectedItem = "ADMIN"
-            Return
-        End If
-
-        If String.IsNullOrWhiteSpace(Form1.cadenaConexion) Then
-            MessageBox.Show(
-                "La ruta de la base de datos no está inicializada." & vbCrLf &
-                "Asegúrate de iniciar el sistema desde Form1.",
-                "Error de Configuración", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        If idUsuarioSeleccionado = 0 AndAlso pass = "" Then
+            MessageBox.Show("Debes ingresar una contraseña para el nuevo usuario.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtPassword.Focus()
             Return
         End If
 
         Try
-            Using con As New SQLiteConnection(Form1.cadenaConexion)
+            Using con As New SQLiteConnection(ConfigDB.CadenaConexion)
                 con.Open()
 
                 If idUsuarioSeleccionado = 0 Then
-                    ' Crear nuevo usuario
-                    Using cmdCheck As New SQLiteCommand("SELECT COUNT(*) FROM Usuarios WHERE UPPER(Usuario) = @u", con)
-                        cmdCheck.Parameters.AddWithValue("@u", usr.ToUpper())
-                        If Convert.ToInt32(cmdCheck.ExecuteScalar()) > 0 Then
-                            MessageBox.Show("El nombre de usuario ya está registrado.", "Usuario Duplicado", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                            Return
-                        End If
+                    Dim sqlInsert As String = "INSERT INTO Usuarios (Usuario, Password, Nombre, Rol) VALUES (@u, @p, @n, @r)"
+                    Using cmd As New SQLiteCommand(sqlInsert, con)
+                        cmd.Parameters.AddWithValue("@u", usuario)
+                        cmd.Parameters.AddWithValue("@p", SeguridadHelper.HashPassword(pass))
+                        cmd.Parameters.AddWithValue("@n", nombre)
+                        cmd.Parameters.AddWithValue("@r", rol)
+                        cmd.ExecuteNonQuery()
                     End Using
-
-                    Using cmdIns As New SQLiteCommand("INSERT INTO Usuarios (Nombre, Usuario, Password, Rol) VALUES (@n, @u, @p, @r)", con)
-                        cmdIns.Parameters.AddWithValue("@n", nom)
-                        cmdIns.Parameters.AddWithValue("@u", usr)
-                        cmdIns.Parameters.AddWithValue("@p", pass)
-                        cmdIns.Parameters.AddWithValue("@r", rol)
-                        cmdIns.ExecuteNonQuery()
-                    End Using
-
-                    MessageBox.Show("Usuario registrado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    MessageBox.Show("Usuario creado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 Else
-                    ' Validar que no duplique otro usuario existente
-                    Using cmdCheck As New SQLiteCommand("SELECT COUNT(*) FROM Usuarios WHERE UPPER(Usuario) = @u AND Id <> @id", con)
-                        cmdCheck.Parameters.AddWithValue("@u", usr.ToUpper())
-                        cmdCheck.Parameters.AddWithValue("@id", idUsuarioSeleccionado)
-                        If Convert.ToInt32(cmdCheck.ExecuteScalar()) > 0 Then
-                            MessageBox.Show("Ese nombre de usuario ya pertenece a otra cuenta.", "Usuario Duplicado", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                            Return
-                        End If
-                    End Using
-
-                    ' Actualizar existente
-                    Using cmdUpd As New SQLiteCommand("UPDATE Usuarios SET Nombre = @n, Usuario = @u, Password = @p, Rol = @r WHERE Id = @id", con)
-                        cmdUpd.Parameters.AddWithValue("@n", nom)
-                        cmdUpd.Parameters.AddWithValue("@u", usr)
-                        cmdUpd.Parameters.AddWithValue("@p", pass)
-                        cmdUpd.Parameters.AddWithValue("@r", rol)
-                        cmdUpd.Parameters.AddWithValue("@id", idUsuarioSeleccionado)
-                        cmdUpd.ExecuteNonQuery()
-                    End Using
-
-                    If idUsuarioSeleccionado = SesionActual.IdUsuario Then
-                        SesionActual.Usuario = usr
-                        SesionActual.NombreCompleto = nom
-                        SesionActual.Rol = rol
+                    If pass <> "" Then
+                        Dim sqlUpdateConPass As String = "UPDATE Usuarios SET Usuario = @u, Password = @p, Nombre = @n, Rol = @r WHERE Id = @id"
+                        Using cmd As New SQLiteCommand(sqlUpdateConPass, con)
+                            cmd.Parameters.AddWithValue("@u", usuario)
+                            cmd.Parameters.AddWithValue("@p", SeguridadHelper.HashPassword(pass))
+                            cmd.Parameters.AddWithValue("@n", nombre)
+                            cmd.Parameters.AddWithValue("@r", rol)
+                            cmd.Parameters.AddWithValue("@id", idUsuarioSeleccionado)
+                            cmd.ExecuteNonQuery()
+                        End Using
+                    Else
+                        Dim sqlUpdateSinPass As String = "UPDATE Usuarios SET Usuario = @u, Nombre = @n, Rol = @r WHERE Id = @id"
+                        Using cmd As New SQLiteCommand(sqlUpdateSinPass, con)
+                            cmd.Parameters.AddWithValue("@u", usuario)
+                            cmd.Parameters.AddWithValue("@n", nombre)
+                            cmd.Parameters.AddWithValue("@r", rol)
+                            cmd.Parameters.AddWithValue("@id", idUsuarioSeleccionado)
+                            cmd.ExecuteNonQuery()
+                        End Using
                     End If
-
                     MessageBox.Show("Usuario actualizado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 End If
             End Using
 
+            LimpiarFormulario()
             CargarListaUsuarios()
-            LimpiarCampos()
+        Catch ex As SQLiteException When ex.Message.Contains("UNIQUE")
+            MessageBox.Show("Ese nombre de usuario ya existe. Elige otro.", "Usuario Duplicado", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         Catch ex As Exception
-            MessageBox.Show(
-                "Error al guardar el usuario en la base de datos:" & vbCrLf & vbCrLf &
-                ex.Message,
-                "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            MessageBox.Show("Error al guardar usuario:" & vbCrLf & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
 
     Private Sub btnEliminar_Click(sender As Object, e As EventArgs) Handles btnEliminar.Click
         If idUsuarioSeleccionado = 0 Then
-            MessageBox.Show("Selecciona un usuario de la lista para eliminar.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Return
-        End If
-
-        If idUsuarioSeleccionado = 1 Then
-            MessageBox.Show("No es posible eliminar al Administrador Principal del sistema.", "Acción Denegada", MessageBoxButtons.OK, MessageBoxIcon.Stop)
+            MessageBox.Show("Selecciona un usuario de la tabla para eliminar.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information)
             Return
         End If
 
         If idUsuarioSeleccionado = SesionActual.IdUsuario Then
-            MessageBox.Show("No puedes eliminar la cuenta con la que tienes sesión activa.", "Acción Denegada", MessageBoxButtons.OK, MessageBoxIcon.Stop)
+            MessageBox.Show("No puedes eliminar el usuario con el que iniciaste sesión.", "Operación No Permitida", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
 
-        If MessageBox.Show("¿Seguro que deseas eliminar a este usuario?", "Confirmar Eliminación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
-            If String.IsNullOrWhiteSpace(Form1.cadenaConexion) Then
-                MessageBox.Show(
-                    "La ruta de la base de datos no está inicializada." & vbCrLf &
-                    "Asegúrate de iniciar el sistema desde Form1.",
-                    "Error de Configuración", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                Return
-            End If
-
-            Try
-                Using con As New SQLiteConnection(Form1.cadenaConexion)
-                    con.Open()
-                    Using cmd As New SQLiteCommand("DELETE FROM Usuarios WHERE Id = @id", con)
-                        cmd.Parameters.AddWithValue("@id", idUsuarioSeleccionado)
-                        cmd.ExecuteNonQuery()
-                    End Using
-                End Using
-
-                MessageBox.Show("Usuario eliminado.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                CargarListaUsuarios()
-                LimpiarCampos()
-            Catch ex As Exception
-                MessageBox.Show(
-                    "Error al eliminar el usuario:" & vbCrLf & vbCrLf &
-                    ex.Message,
-                    "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
-            End Try
+        If MessageBox.Show($"¿Seguro que deseas eliminar al usuario '{txtUsuario.Text}'?",
+                           "Confirmar Eliminación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) <> DialogResult.Yes Then
+            Return
         End If
-    End Sub
 
-    Private Sub RedondearPanelBorde(pnl As Panel, radio As Integer, colorBorde As Drawing.Color, grosor As Single)
-        AddHandler pnl.Paint, Sub(s, e)
-                                  Dim g As Graphics = e.Graphics
-                                  g.SmoothingMode = SmoothingMode.AntiAlias
-                                  Using path As New GraphicsPath()
-                                      Dim r As New Rectangle(0, 0, pnl.Width - 1, pnl.Height - 1)
-                                      Dim d As Integer = radio * 2
-                                      If d > r.Height Then d = r.Height
-                                      If d > r.Width Then d = r.Width
-                                      If d <= 0 Then d = 1
+        Try
+            Using con As New SQLiteConnection(ConfigDB.CadenaConexion)
+                con.Open()
+                Using cmd As New SQLiteCommand("DELETE FROM Usuarios WHERE Id = @id", con)
+                    cmd.Parameters.AddWithValue("@id", idUsuarioSeleccionado)
+                    cmd.ExecuteNonQuery()
+                End Using
+            End Using
 
-                                      path.AddArc(r.X, r.Y, d, d, 180, 90)
-                                      path.AddArc(r.Right - d, r.Y, d, d, 270, 90)
-                                      path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90)
-                                      path.AddArc(r.X, r.Bottom - d, d, d, 90, 90)
-                                      path.CloseFigure()
-                                      Using pen As New Pen(colorBorde, grosor)
-                                          g.DrawPath(pen, path)
-                                      End Using
-                                  End Using
-                              End Sub
+            MessageBox.Show("Usuario eliminado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            LimpiarFormulario()
+            CargarListaUsuarios()
+        Catch ex As Exception
+            MessageBox.Show("Error al eliminar usuario:" & vbCrLf & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 End Class

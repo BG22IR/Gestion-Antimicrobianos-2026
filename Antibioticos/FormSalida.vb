@@ -1,42 +1,48 @@
 ﻿Imports System.Data.SQLite
+Imports System.Globalization
 
 Public Class FormSalida
-    Dim cadenaConexion As String = "Data Source=BaseDatos.db;Version=3;"
     Private bloqueandoEventos As Boolean = False
 
     ' ==========================================
     ' 1. INICIALIZACIÓN
     ' ==========================================
     Private Sub FormSalida_Load(sender As Object, e As EventArgs) Handles MyBase.Load
-        AplicarEstiloFluent()
+        UIHelpers.AplicarEstiloFluentAjustado(Me)
 
-        ' Configurar Movimientos
         cmbMovimiento.Items.Clear()
-        cmbMovimiento.Items.AddRange(New String() {"Salida con Receta Retenida", "Salida con Receta NO retenida", "Destruccion", "Devolucion a Proveedor"})
+        cmbMovimiento.Items.AddRange(New String() {
+            "Salida con Receta Retenida",
+            "Salida con Receta NO retenida",
+            "Destruccion",
+            "Devolucion a Proveedor"
+        })
         cmbMovimiento.SelectedIndex = 0
 
-        ' Cargar catálogo de médicos
         CargarCatalogosMedicos()
-        AlternarCamposMedico(False)
+        AlternarCamposMedico(cmbMovimiento.Text.Contains("Receta"))
         txtCodigo.Focus()
     End Sub
 
     Private Sub CargarCatalogosMedicos()
         cmbCedula.Items.Clear()
         cmbNombreMed.Items.Clear()
-        Using conexion As New SQLiteConnection(cadenaConexion)
-            Try
+        Try
+            Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
                 conexion.Open()
-                Dim cmd As New SQLiteCommand("SELECT Cedula, NombreMed FROM Medicos", conexion)
-                Using lector As SQLiteDataReader = cmd.ExecuteReader()
-                    While lector.Read()
-                        If Not IsDBNull(lector("Cedula")) Then cmbCedula.Items.Add(lector("Cedula").ToString())
-                        If Not IsDBNull(lector("NombreMed")) Then cmbNombreMed.Items.Add(lector("NombreMed").ToString())
-                    End While
+                Using cmd As New SQLiteCommand("SELECT Cedula, NombreMed FROM Medicos", conexion)
+                    Using lector As SQLiteDataReader = cmd.ExecuteReader()
+                        While lector.Read()
+                            If Not IsDBNull(lector("Cedula")) Then cmbCedula.Items.Add(lector("Cedula").ToString())
+                            If Not IsDBNull(lector("NombreMed")) Then cmbNombreMed.Items.Add(lector("NombreMed").ToString())
+                        End While
+                    End Using
                 End Using
-            Catch ex As Exception
-            End Try
-        End Using
+            End Using
+        Catch ex As Exception
+            MessageBox.Show("Error al cargar catálogo de médicos:" & vbCrLf & ex.Message,
+                            "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 
     ' ==========================================
@@ -66,27 +72,29 @@ Public Class FormSalida
     Private Sub txtCodigo_Leave(sender As Object, e As EventArgs) Handles txtCodigo.Leave
         If String.IsNullOrWhiteSpace(txtCodigo.Text) Then Return
 
-        Using conexion As New SQLiteConnection(cadenaConexion)
-            Try
+        Try
+            Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
                 conexion.Open()
-                Dim cmd As New SQLiteCommand("SELECT * FROM Inventario WHERE Codigo = @cod", conexion)
-                cmd.Parameters.AddWithValue("@cod", txtCodigo.Text)
-                Using lector As SQLiteDataReader = cmd.ExecuteReader()
-                    If lector.Read() Then
-                        txtGenerico.Text = lector("Generico").ToString()
-                        txtDistintivo.Text = lector("Distintivo").ToString()
-                        txtPresentacion.Text = lector("Presentacion").ToString()
-                        txtAware.Text = lector("AWARE").ToString()
-                        txtExistencia.Text = lector("ExistenciaActual").ToString()
-                    Else
-                        MessageBox.Show("Producto no encontrado.")
-                        txtCodigo.Focus()
-                    End If
+                Using cmd As New SQLiteCommand("SELECT * FROM Inventario WHERE Codigo = @cod", conexion)
+                    cmd.Parameters.AddWithValue("@cod", txtCodigo.Text.Trim())
+                    Using lector As SQLiteDataReader = cmd.ExecuteReader()
+                        If lector.Read() Then
+                            txtGenerico.Text = If(IsDBNull(lector("Generico")), "", lector("Generico").ToString())
+                            txtDistintivo.Text = If(IsDBNull(lector("Distintivo")), "", lector("Distintivo").ToString())
+                            txtPresentacion.Text = If(IsDBNull(lector("Presentacion")), "", lector("Presentacion").ToString())
+                            txtAware.Text = If(IsDBNull(lector("AWARE")), "", lector("AWARE").ToString())
+                            txtExistencia.Text = If(IsDBNull(lector("ExistenciaActual")), "0", lector("ExistenciaActual").ToString())
+                        Else
+                            MessageBox.Show("Producto no encontrado.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                            txtCodigo.Focus()
+                        End If
+                    End Using
                 End Using
-            Catch ex As Exception
-                MessageBox.Show("Error al buscar producto: " & ex.Message)
-            End Try
-        End Using
+            End Using
+        Catch ex As Exception
+            MessageBox.Show("Error al buscar producto:" & vbCrLf & ex.Message,
+                            "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 
     ' ==========================================
@@ -96,122 +104,94 @@ Public Class FormSalida
         If bloqueandoEventos Then Return
         If String.IsNullOrWhiteSpace(cmbCedula.Text) Then Return
 
-        Using conexion As New SQLiteConnection(cadenaConexion)
-            conexion.Open()
-            Dim cmd As New SQLiteCommand("SELECT * FROM Medicos WHERE Cedula = @ced", conexion)
-            cmd.Parameters.AddWithValue("@ced", cmbCedula.Text)
-            Using lector As SQLiteDataReader = cmd.ExecuteReader()
-                If lector.Read() Then
-                    bloqueandoEventos = True
-                    cmbNombreMed.Text = lector("NombreMed").ToString()
-                    RellenarDatosMedico(lector)
-                    bloqueandoEventos = False
-                End If
+        Try
+            Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
+                conexion.Open()
+                Using cmd As New SQLiteCommand("SELECT * FROM Medicos WHERE Cedula = @ced", conexion)
+                    cmd.Parameters.AddWithValue("@ced", cmbCedula.Text.Trim())
+                    Using lector As SQLiteDataReader = cmd.ExecuteReader()
+                        If lector.Read() Then
+                            bloqueandoEventos = True
+                            cmbNombreMed.Text = If(IsDBNull(lector("NombreMed")), "", lector("NombreMed").ToString())
+                            RellenarDatosMedico(lector)
+                            bloqueandoEventos = False
+                        End If
+                    End Using
+                End Using
             End Using
-        End Using
+        Catch ex As Exception
+            bloqueandoEventos = False
+            MessageBox.Show("Error al consultar médico:" & vbCrLf & ex.Message,
+                            "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 
     Sub RellenarDatosMedico(l As SQLiteDataReader)
-        txtCalle.Text = l("Calle").ToString()
-        txtNoInt.Text = l("NoInt").ToString()
-        txtNoExt.Text = l("NoExt").ToString()
-        txtColonia.Text = l("Colonia").ToString()
-        txtCiudad.Text = l("Ciudad").ToString()
-        txtEstado.Text = l("Estado").ToString()
-        txtCP.Text = l("CP").ToString()
-        txtPais.Text = l("Pais").ToString()
-        txtTel.Text = l("Tel").ToString()
+        txtCalle.Text = If(IsDBNull(l("Calle")), "", l("Calle").ToString())
+        txtNoInt.Text = If(IsDBNull(l("NoInt")), "", l("NoInt").ToString())
+        txtNoExt.Text = If(IsDBNull(l("NoExt")), "", l("NoExt").ToString())
+        txtColonia.Text = If(IsDBNull(l("Colonia")), "", l("Colonia").ToString())
+        txtCiudad.Text = If(IsDBNull(l("Ciudad")), "", l("Ciudad").ToString())
+        txtEstado.Text = If(IsDBNull(l("Estado")), "", l("Estado").ToString())
+        txtCP.Text = If(IsDBNull(l("CP")), "", l("CP").ToString())
+        txtPais.Text = If(IsDBNull(l("Pais")), "", l("Pais").ToString())
+        txtTel.Text = If(IsDBNull(l("Tel")), "", l("Tel").ToString())
     End Sub
 
     ' ==========================================
     ' 5. GUARDAR SALIDA (TRANSACCIÓN)
     ' ==========================================
     Private Sub btnGuardarSalida_Click(sender As Object, e As EventArgs) Handles btnGuardarSalida.Click
-        ' Validación de seguridad
-        Dim cant As Double = Val(txtSurtido.Text)
-        Dim exist As Double = Val(txtExistencia.Text)
+        Dim codigo As String = txtCodigo.Text.Trim()
+        If codigo = "" Then
+            MessageBox.Show("Ingresa el código del producto.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtCodigo.Focus()
+            Return
+        End If
 
-        If txtCodigo.Text = "" Or cant <= 0 Then
-            MessageBox.Show("Datos incompletos o cantidad inválida.")
+        Dim cant As Double = 0
+        If Not Double.TryParse(txtSurtido.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, cant) OrElse cant <= 0 Then
+            MessageBox.Show("Ingresa una cantidad válida mayor a 0.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            txtSurtido.Focus()
+            Return
+        End If
+
+        Dim exist As Double = 0
+        If Not Double.TryParse(txtExistencia.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, exist) Then
+            MessageBox.Show("No hay una existencia válida cargada para este producto.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
 
         If cant > exist Then
-            MessageBox.Show("Stock insuficiente.")
+            MessageBox.Show("Stock insuficiente.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
         End If
 
-        Using conn As New SQLiteConnection(cadenaConexion)
+        Dim nuevoSaldo As Double = exist - cant
+
+        Using conn As New SQLiteConnection(ConfigDB.CadenaConexion)
             conn.Open()
             Using trans As SQLiteTransaction = conn.BeginTransaction()
                 Try
-                    ' 1. Registro Médico (si aplica)
-                    If cmbCedula.Visible And Not String.IsNullOrWhiteSpace(cmbCedula.Text) Then
-                        Dim cmdM As New SQLiteCommand("INSERT OR IGNORE INTO Medicos (Cedula, NombreMed, Calle, NoInt, NoExt, Colonia, Ciudad, Estado, CP, Pais, Tel) VALUES (@ced, @nom, @c, @ni, @ne, @col, @ciu, @est, @cp, @pai, @tel)", conn, trans)
-                        cmdM.Parameters.AddWithValue("@ced", cmbCedula.Text)
-                        cmdM.Parameters.AddWithValue("@nom", cmbNombreMed.Text.ToUpper())
-                        cmdM.Parameters.AddWithValue("@c", txtCalle.Text.ToUpper())
-                        cmdM.Parameters.AddWithValue("@ni", txtNoInt.Text)
-                        cmdM.Parameters.AddWithValue("@ne", txtNoExt.Text)
-                        cmdM.Parameters.AddWithValue("@col", txtColonia.Text.ToUpper())
-                        cmdM.Parameters.AddWithValue("@ciu", txtCiudad.Text.ToUpper())
-                        cmdM.Parameters.AddWithValue("@est", txtEstado.Text.ToUpper())
-                        cmdM.Parameters.AddWithValue("@cp", txtCP.Text)
-                        cmdM.Parameters.AddWithValue("@pai", txtPais.Text.ToUpper())
-                        cmdM.Parameters.AddWithValue("@tel", txtTel.Text)
-                        cmdM.ExecuteNonQuery()
-                    End If
-
-                    ' 2. Registrar Salida
-                    Dim cmdSal As New SQLiteCommand("INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) VALUES (@f, @cod, @gen, @dis, @pres, @aw, @lot, @cad, @ext, @sur, @sal, @mov, @fol, @ced, @nom, @dir, @tel)", conn, trans)
-                    cmdSal.Parameters.AddWithValue("@f", Now.ToString("dd/MM/yyyy HH:mm"))
-                    cmdSal.Parameters.AddWithValue("@cod", txtCodigo.Text)
-                    cmdSal.Parameters.AddWithValue("@gen", txtGenerico.Text)
-                    cmdSal.Parameters.AddWithValue("@dis", txtDistintivo.Text)
-                    cmdSal.Parameters.AddWithValue("@pres", txtPresentacion.Text)
-                    cmdSal.Parameters.AddWithValue("@aw", txtAware.Text)
-                    cmdSal.Parameters.AddWithValue("@lot", txtLote.Text)
-                    cmdSal.Parameters.AddWithValue("@cad", txtCaducidad.Text)
-                    cmdSal.Parameters.AddWithValue("@ext", exist)
-                    cmdSal.Parameters.AddWithValue("@sur", cant)
-                    cmdSal.Parameters.AddWithValue("@sal", (exist - cant))
-                    cmdSal.Parameters.AddWithValue("@mov", cmbMovimiento.Text)
-                    cmdSal.Parameters.AddWithValue("@fol", txtFolio.Text)
-                    cmdSal.Parameters.AddWithValue("@ced", If(cmbCedula.Visible, cmbCedula.Text, ""))
-                    cmdSal.Parameters.AddWithValue("@nom", If(cmbNombreMed.Visible, cmbNombreMed.Text, ""))
-                    cmdSal.Parameters.AddWithValue("@dir", txtCalle.Text & " " & txtColonia.Text)
-                    cmdSal.Parameters.AddWithValue("@tel", txtTel.Text)
-                    cmdSal.ExecuteNonQuery()
-
-                    ' 3. Actualizar Inventario
-                    Dim cmdInv As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = ExistenciaActual - @cant WHERE Codigo = @cod", conn, trans)
-                    cmdInv.Parameters.AddWithValue("@cant", cant)
-                    cmdInv.Parameters.AddWithValue("@cod", txtCodigo.Text)
-                    cmdInv.ExecuteNonQuery()
+                    Using cmdUpd As New SQLiteCommand(
+                        "UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conn, trans)
+                        cmdUpd.Parameters.AddWithValue("@saldo", nuevoSaldo)
+                        cmdUpd.Parameters.AddWithValue("@cod", codigo)
+                        cmdUpd.ExecuteNonQuery()
+                    End Using
 
                     trans.Commit()
-                    MessageBox.Show("Salida registrada.")
-                    Me.Close()
+                    MessageBox.Show($"Salida registrada correctamente. Saldo restante: {nuevoSaldo}",
+                                    "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    txtExistencia.Text = nuevoSaldo.ToString()
+                    txtSurtido.Clear()
+                    txtCodigo.Focus()
                 Catch ex As Exception
                     trans.Rollback()
-                    MessageBox.Show("Error en transacción: " & ex.Message)
+                    MessageBox.Show("Error al guardar la salida:" & vbCrLf & ex.Message,
+                                    "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
                 End Try
             End Using
         End Using
-    End Sub
-
-    ' 6. ESTILO VISUAL
-    Private Sub AplicarEstiloFluent()
-        Me.BackColor = Color.White
-        For Each c As Control In Me.Controls
-            If TypeOf c Is Button Then
-                Dim b As Button = CType(c, Button)
-                b.FlatStyle = FlatStyle.Flat
-                b.FlatAppearance.BorderSize = 0
-                b.BackColor = Color.FromArgb(0, 102, 204)
-                b.ForeColor = Color.White
-                b.Font = New Font("Segoe UI", 10, FontStyle.Bold)
-            End If
-        Next
     End Sub
 End Class

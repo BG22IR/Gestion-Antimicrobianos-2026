@@ -39,7 +39,12 @@
         Y += 48
 
         ' Hardware ID
-        Dim lblHwid As New Label With {.Text = "Tu Código de Equipo (Hardware ID):", .Location = New Point(30, Y), .AutoSize = True, .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)}
+        Dim lblHwid As New Label With {
+            .Text = "Tu Código de Equipo (Hardware ID):",
+            .Location = New Point(30, Y),
+            .AutoSize = True,
+            .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
+        }
         Me.Controls.Add(lblHwid)
         Y += 22
 
@@ -63,7 +68,12 @@
         Y += 48
 
         ' Caja de Número de Serie
-        Dim lblKey As New Label With {.Text = "Número de Serie / Clave de Activación:", .Location = New Point(30, Y), .AutoSize = True, .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)}
+        Dim lblKey As New Label With {
+            .Text = "Número de Serie / Clave de Activación:",
+            .Location = New Point(30, Y),
+            .AutoSize = True,
+            .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
+        }
         Me.Controls.Add(lblKey)
         Y += 22
 
@@ -107,20 +117,35 @@
         btnSalir.Location = New Point(365, Y)
         btnSalir.Size = New Size(130, 38)
         Me.Controls.Add(btnSalir)
+
+        Me.AcceptButton = btnActivar
+        Me.CancelButton = btnSalir
     End Sub
 
     Private Sub btnCopiarHwid_Click(sender As Object, e As EventArgs) Handles btnCopiarHwid.Click
-        Clipboard.SetText(txtHwid.Text)
-        MessageBox.Show("Código de equipo copiado. Ya puedes pegarlo y enviarlo por WhatsApp o Correo.", "Copiado", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Try
+            Clipboard.SetText(txtHwid.Text)
+            MessageBox.Show("Código de equipo copiado. Ya puedes pegarlo y enviarlo por WhatsApp o Correo.",
+                            "Copiado", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Catch ex As Exception
+            MessageBox.Show("No se pudo acceder al portapapeles. Cópialo manualmente con Ctrl+C." & vbCrLf & ex.Message,
+                            "Portapapeles Ocupado", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End Try
     End Sub
 
     Private Sub btnPegarYActivar_Click(sender As Object, e As EventArgs) Handles btnPegarYActivar.Click
-        If Clipboard.ContainsText() Then
-            txtSerialKey.Text = Clipboard.GetText().Trim()
-            ProcesarActivacion()
-        Else
-            MessageBox.Show("El portapapeles está vacío. Copia primero la clave que te entregaron.", "Sin datos", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        End If
+        Try
+            If Clipboard.ContainsText() Then
+                txtSerialKey.Text = Clipboard.GetText().Replace(vbCr, "").Replace(vbLf, "").Trim()
+                ProcesarActivacion()
+            Else
+                MessageBox.Show("El portapapeles está vacío. Copia primero la clave que te entregaron.",
+                                "Sin datos", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            End If
+        Catch ex As Exception
+            MessageBox.Show("No se pudo leer el portapapeles. Pégalo manualmente con Ctrl+V." & vbCrLf & ex.Message,
+                            "Portapapeles Ocupado", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        End Try
     End Sub
 
     Private Sub btnActivar_Click(sender As Object, e As EventArgs) Handles btnActivar.Click
@@ -128,7 +153,7 @@
     End Sub
 
     Private Sub ProcesarActivacion()
-        Dim clave As String = txtSerialKey.Text.Trim()
+        Dim clave As String = txtSerialKey.Text.Replace(vbCr, "").Replace(vbLf, "").Trim()
         If clave = "" Then
             MessageBox.Show("Por favor ingresa o pega el número de serie.", "Campo Vacío", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             Return
@@ -136,13 +161,18 @@
 
         Dim errorMsg As String = ""
         If LicenciaManager.ValidarSerial(clave, errorMsg) Then
-            LicenciaManager.GuardarLicencia(clave)
-            MessageBox.Show("¡Software activado exitosamente!" & vbCrLf & vbCrLf &
-                            "Tipo: " & LicenciaManager.TipoLicencia & vbCrLf &
-                            "Vigencia: " & LicenciaManager.FechaVencimiento,
-                            "Activación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information)
-            Me.DialogResult = DialogResult.OK
-            Me.Close()
+            Try
+                LicenciaManager.GuardarLicencia(clave)
+                MessageBox.Show("¡Software activado exitosamente!" & vbCrLf & vbCrLf &
+                                "Tipo: " & LicenciaManager.TipoLicencia & vbCrLf &
+                                "Vigencia: " & LicenciaManager.FechaVencimiento,
+                                "Activación Exitosa", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                Me.DialogResult = DialogResult.OK
+                Me.Close()
+            Catch ex As Exception
+                MessageBox.Show("La licencia es válida, pero no se pudo guardar el archivo:" & vbCrLf & ex.Message,
+                                "Error de Escritura", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            End Try
         Else
             MessageBox.Show("No se pudo activar:" & vbCrLf & errorMsg, "Error de Activación", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End If
