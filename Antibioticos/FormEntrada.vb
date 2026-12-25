@@ -3,7 +3,7 @@
 Public Class FormEntrada
 
     ' Ruta de la base de datos (compartida con Form1)
-    Dim cadenaConexion As String = "Data Source=BaseDatosADN.db;Version=3;"
+    Dim cadenaConexion As String = "Data Source=BaseDatos.db;Version=3;"
 
     ' =========================================================
     ' 1. INICIALIZACIÓN

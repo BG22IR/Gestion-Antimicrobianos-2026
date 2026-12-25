@@ -1,7 +1,7 @@
 ﻿Imports System.Data.SQLite
 
 Public Class FormSalida
-    Dim cadenaConexion As String = "Data Source=BaseDatosADN.db;Version=3;"
+    Dim cadenaConexion As String = "Data Source=BaseDatos.db;Version=3;"
     Private bloqueandoEventos As Boolean = False
 
     ' ==========================================

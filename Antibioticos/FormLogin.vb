@@ -1,8 +1,6 @@
 ﻿Imports System.Data.SQLite
 
 Public Class FormLogin
-    Private cadenaConexion As String = "Data Source=BaseDatosADN.db;Version=3;"
-
     Private txtUsuario As New TextBox()
     Private txtPassword As New TextBox()
     Private WithEvents btnIngresar As New Button()
@@ -11,7 +9,7 @@ Public Class FormLogin
 
     Private Sub FormLogin_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         Me.Text = "Acceso al Sistema"
-        Me.Size = New Size(420, 480)
+        Me.ClientSize = New Size(406, 440)
         Me.FormBorderStyle = FormBorderStyle.FixedDialog
         Me.MaximizeBox = False
         Me.MinimizeBox = False
@@ -20,9 +18,9 @@ Public Class FormLogin
 
         Dim pnlCard As New Panel With {
             .Size = New Size(350, 390),
-            .Location = New Point(28, 25),
             .BackColor = Drawing.Color.FromArgb(248, 250, 252)
         }
+        pnlCard.Location = New Point((Me.ClientSize.Width - pnlCard.Width) \ 2, (Me.ClientSize.Height - pnlCard.Height) \ 2)
         Me.Controls.Add(pnlCard)
 
         Dim lblIcono As New Label With {
@@ -51,19 +49,29 @@ Public Class FormLogin
             .TextAlign = ContentAlignment.MiddleCenter
         }
 
-        Dim lblUser As New Label With {.Text = "Usuario:", .Location = New Point(30, 135), .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold), .AutoSize = True}
+        Dim lblUser As New Label With {
+            .Text = "Usuario:",
+            .Location = New Point(30, 135),
+            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
+            .AutoSize = True
+        }
         txtUsuario.Location = New Point(30, 158)
         txtUsuario.Size = New Size(290, 30)
         txtUsuario.Font = New Font("Segoe UI", 11.0F)
 
-        Dim lblPass As New Label With {.Text = "Contraseña:", .Location = New Point(30, 200), .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold), .AutoSize = True}
+        Dim lblPass As New Label With {
+            .Text = "Contraseña:",
+            .Location = New Point(30, 200),
+            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
+            .AutoSize = True
+        }
         txtPassword.Location = New Point(30, 223)
         txtPassword.Size = New Size(290, 30)
         txtPassword.Font = New Font("Segoe UI", 11.0F)
         txtPassword.UseSystemPasswordChar = True
 
         lblError.Location = New Point(30, 258)
-        lblError.Size = New Size(290, 20)
+        lblError.Size = New Size(290, 22)
         lblError.Font = New Font("Segoe UI", 8.5F, FontStyle.Bold)
         lblError.ForeColor = Drawing.Color.FromArgb(220, 38, 38)
         lblError.TextAlign = ContentAlignment.MiddleCenter
@@ -101,41 +109,71 @@ Public Class FormLogin
         pnlCard.Controls.Add(btnSalir)
 
         Me.AcceptButton = btnIngresar
+        Me.CancelButton = btnSalir
+    End Sub
+
+    Private Sub FormLogin_Shown(sender As Object, e As EventArgs) Handles MyBase.Shown
+        txtUsuario.Focus()
     End Sub
 
     Private Sub btnIngresar_Click(sender As Object, e As EventArgs) Handles btnIngresar.Click
+        lblError.Visible = False
+
         Dim user As String = txtUsuario.Text.Trim()
-        Dim pass As String = txtPassword.Text.Trim()
+        Dim pass As String = txtPassword.Text
 
         If user = "" OrElse pass = "" Then
-            lblError.Text = "Ingresa usuario y contraseña"
+            lblError.Text = "Ingresa usuario y contraseña."
             lblError.Visible = True
+            If user = "" Then
+                txtUsuario.Focus()
+            Else
+                txtPassword.Focus()
+            End If
             Return
         End If
 
-        Using con As New SQLiteConnection(cadenaConexion)
-            con.Open()
-            Dim cmd As New SQLiteCommand("SELECT * FROM Usuarios WHERE UPPER(Usuario) = @u AND Password = @p", con)
-            cmd.Parameters.AddWithValue("@u", user.ToUpper())
-            cmd.Parameters.AddWithValue("@p", pass)
+        If String.IsNullOrWhiteSpace(Form1.cadenaConexion) Then
+            MessageBox.Show(
+                "La ruta de la base de datos no está inicializada." & vbCrLf &
+                "Asegúrate de iniciar el sistema desde Form1.",
+                "Error de Configuración", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            Return
+        End If
 
-            Using lector As SQLiteDataReader = cmd.ExecuteReader()
-                If lector.Read() Then
-                    SesionActual.IdUsuario = Convert.ToInt32(lector("Id"))
-                    SesionActual.Usuario = lector("Usuario").ToString()
-                    SesionActual.NombreCompleto = lector("Nombre").ToString()
-                    SesionActual.Rol = lector("Rol").ToString().ToUpper()
+        Try
+            Using con As New SQLiteConnection(Form1.cadenaConexion)
+                con.Open()
 
-                    Me.DialogResult = DialogResult.OK
-                    Me.Close()
-                Else
-                    lblError.Text = "Credenciales incorrectas"
-                    lblError.Visible = True
-                    txtPassword.Clear()
-                    txtPassword.Focus()
-                End If
+                Dim consulta As String = "SELECT Id, Usuario, Nombre, Rol FROM Usuarios WHERE UPPER(Usuario) = @u AND Password = @p LIMIT 1"
+                Using cmd As New SQLiteCommand(consulta, con)
+                    cmd.Parameters.AddWithValue("@u", user.ToUpper())
+                    cmd.Parameters.AddWithValue("@p", pass)
+
+                    Using lector As SQLiteDataReader = cmd.ExecuteReader()
+                        If lector.Read() Then
+                            SesionActual.IdUsuario = Convert.ToInt32(lector("Id"))
+                            SesionActual.Usuario = lector("Usuario").ToString()
+                            SesionActual.NombreCompleto = If(IsDBNull(lector("Nombre")), "", lector("Nombre").ToString())
+                            SesionActual.Rol = If(IsDBNull(lector("Rol")), "", lector("Rol").ToString().ToUpper())
+
+                            Me.DialogResult = DialogResult.OK
+                            Me.Close()
+                        Else
+                            txtPassword.Clear()
+                            txtPassword.Focus()
+                            lblError.Text = "Credenciales incorrectas."
+                            lblError.Visible = True
+                        End If
+                    End Using
+                End Using
             End Using
-        End Using
+        Catch ex As Exception
+            MessageBox.Show(
+                "Error al validar el acceso en la base de datos:" & vbCrLf & vbCrLf &
+                ex.Message,
+                "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 
     Private Sub btnSalir_Click(sender As Object, e As EventArgs) Handles btnSalir.Click

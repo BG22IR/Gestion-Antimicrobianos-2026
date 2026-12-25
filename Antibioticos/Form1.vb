@@ -132,7 +132,7 @@ Public Class Form1
     ' =========================================================
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
-        ' --- NUEVA LÓGICA DE RUTA (C:\Gestion de Antimicrobianos) ---
+        ' --- LÓGICA DE RUTA CON RESPALDO SI NO HAY PERMISOS EN C:\ ---
         Dim carpetaApp As String = "C:\Gestion de Antimicrobianos"
 
         Try
@@ -140,12 +140,19 @@ Public Class Form1
                 IO.Directory.CreateDirectory(carpetaApp)
             End If
         Catch ex As Exception
-            MessageBox.Show("No se pudo acceder o crear la carpeta en C:\Gestion de Antimicrobianos." & vbCrLf & "Por favor ejecuta el programa como Administrador.", "Error de Permisos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+            carpetaApp = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gestion de Antimicrobianos")
+            IO.Directory.CreateDirectory(carpetaApp)
+            MessageBox.Show("No se pudo escribir en C:\Gestion de Antimicrobianos." & vbCrLf &
+                            "Se usará la ruta alternativa:" & vbCrLf & carpetaApp,
+                            "Aviso de Permisos", MessageBoxButtons.OK, MessageBoxIcon.Warning)
         End Try
 
-        Dim rutaBaseDatos As String = IO.Path.Combine(carpetaApp, "BaseDatosADN.db")
-        cadenaConexion = "Data Source=" & rutaBaseDatos & ";Version=3;"
-        ' ---------------------------------------------------
+        Dim rutaBaseDatos As String = IO.Path.Combine(carpetaApp, "BaseDatos.db")
+        cadenaConexion = "Data Source=" & rutaBaseDatos & ";Version=3;Journal Mode=WAL;"
+        ' -------------------------------------------------------------
+
+        ' Crear toda la base de datos ANTES de validar licencia y login
+        CrearBaseDeDatosSiNoExiste()
 
         Dim msgErrorLic As String = ""
         If Not LicenciaManager.ValidarLicenciaActual(msgErrorLic) Then
@@ -156,8 +163,6 @@ Public Class Form1
                 Return
             End If
         End If
-
-        CrearBaseDeDatosSiNoExiste()
 
         Dim ventanaLogin As New FormLogin()
         ventanaLogin.StartPosition = FormStartPosition.CenterScreen
@@ -629,6 +634,7 @@ Public Class Form1
     Private Sub Form1_Resize(sender As Object, e As EventArgs) Handles MyBase.Resize
         CentrarPanelInicio()
         AjustarTarjetasKpi()
+        If picGraficoAware IsNot Nothing Then picGraficoAware.Invalidate()
     End Sub
 
 
@@ -732,6 +738,7 @@ Public Class Form1
                         Dim img As Image = Image.FromFile(rutaLogo)
                         picLogoConfig.Image = New Bitmap(img)
                         picLogoInicio.Image = New Bitmap(img)
+                        picLogoConfig.Tag = rutaLogo
                         img.Dispose()
                     End If
                 End If
@@ -907,23 +914,18 @@ Public Class Form1
         lblContadorRegistros.Location = New Point(22, 38)
         lblContadorRegistros.AutoSize = True
 
-        btnImportarModuloCSV.Text = "📥 Importar CSV"
-        btnImportarModuloCSV.Size = New Size(140, 38)
-        btnImportarModuloCSV.Location = New Point(pnlModuloTablas.ClientSize.Width - 615, 15)
-        btnImportarModuloCSV.Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        btnImportarModuloCSV.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
-        EstilizarBotonSuave(btnImportarModuloCSV, 10, ColorPrimario, ColorPrimarioHover, Drawing.Color.White)
+        ' Contenedor derecho alineado dinámicamente para evitar desajustes al maximizar
+        Dim flpAccionesTabla As New FlowLayoutPanel With {
+            .Dock = DockStyle.Right,
+            .FlowDirection = FlowDirection.RightToLeft,
+            .WrapContents = False,
+            .AutoSize = True,
+            .BackColor = Drawing.Color.Transparent,
+            .Padding = New Padding(0, 6, 0, 0)
+        }
 
-        btnExportarModuloCSV.Text = "📤 Exportar CSV"
-        btnExportarModuloCSV.Size = New Size(140, 38)
-        btnExportarModuloCSV.Location = New Point(pnlModuloTablas.ClientSize.Width - 465, 15)
-        btnExportarModuloCSV.Anchor = AnchorStyles.Top Or AnchorStyles.Right
-        btnExportarModuloCSV.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
-        EstilizarBotonSuave(btnExportarModuloCSV, 10, ColorExito, ColorExitoHover, Drawing.Color.White)
-
-        pnlBuscadorBox.Size = New Size(300, 38)
-        pnlBuscadorBox.Location = New Point(pnlModuloTablas.ClientSize.Width - 315, 15)
-        pnlBuscadorBox.Anchor = AnchorStyles.Top Or AnchorStyles.Right
+        pnlBuscadorBox.Size = New Size(280, 38)
+        pnlBuscadorBox.Margin = New Padding(8, 0, 0, 0)
         pnlBuscadorBox.BackColor = Drawing.Color.White
         RedondearPanelBorde(pnlBuscadorBox, 10, Drawing.Color.FromArgb(148, 163, 184), 1.2F)
 
@@ -938,18 +940,32 @@ Public Class Form1
         txtBuscadorTabla.BorderStyle = BorderStyle.None
         txtBuscadorTabla.Font = New Font("Segoe UI", 10.5F)
         txtBuscadorTabla.Location = New Point(38, 9)
-        txtBuscadorTabla.Size = New Size(250, 22)
+        txtBuscadorTabla.Size = New Size(230, 22)
         txtBuscadorTabla.BackColor = Drawing.Color.White
         AddHandler txtBuscadorTabla.TextChanged, AddressOf TxtBuscadorTabla_TextChanged
 
         pnlBuscadorBox.Controls.Add(lblIconoBuscar)
         pnlBuscadorBox.Controls.Add(txtBuscadorTabla)
 
+        btnExportarModuloCSV.Text = "📤 Exportar CSV"
+        btnExportarModuloCSV.Size = New Size(138, 38)
+        btnExportarModuloCSV.Margin = New Padding(8, 0, 0, 0)
+        btnExportarModuloCSV.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
+        EstilizarBotonSuave(btnExportarModuloCSV, 10, ColorExito, ColorExitoHover, Drawing.Color.White)
+
+        btnImportarModuloCSV.Text = "📥 Importar CSV"
+        btnImportarModuloCSV.Size = New Size(138, 38)
+        btnImportarModuloCSV.Margin = New Padding(8, 0, 0, 0)
+        btnImportarModuloCSV.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
+        EstilizarBotonSuave(btnImportarModuloCSV, 10, ColorPrimario, ColorPrimarioHover, Drawing.Color.White)
+
+        flpAccionesTabla.Controls.Add(pnlBuscadorBox)
+        flpAccionesTabla.Controls.Add(btnExportarModuloCSV)
+        flpAccionesTabla.Controls.Add(btnImportarModuloCSV)
+
         pnlHeaderTabla.Controls.Add(lblTituloModuloTabla)
         pnlHeaderTabla.Controls.Add(lblContadorRegistros)
-        pnlHeaderTabla.Controls.Add(btnImportarModuloCSV)
-        pnlHeaderTabla.Controls.Add(btnExportarModuloCSV)
-        pnlHeaderTabla.Controls.Add(pnlBuscadorBox)
+        pnlHeaderTabla.Controls.Add(flpAccionesTabla)
 
         pnlModuloTablas.Controls.Add(DataGridView1)
         DataGridView1.Dock = DockStyle.Fill
@@ -1203,40 +1219,57 @@ Public Class Form1
 
 
     ' =========================================================
-    ' 10. PANTALLA: MÓDULO AWARE (BOTÓN 9)
+    ' 10. PANTALLA: MÓDULO AWARE (BOTÓN 9) - PANTALLA COMPLETA
     ' =========================================================
     Private Sub ConfigurarPantallaAware()
         panelAware.Dock = DockStyle.Fill
         panelAware.BackColor = Drawing.Color.FromArgb(248, 250, 252)
-        panelAware.AutoScroll = True
+        panelAware.AutoScroll = False
+        panelAware.Padding = New Padding(24, 18, 24, 18)
         pnlContenedorVistas.Controls.Add(panelAware)
         HabilitarDobleBuffer(panelAware)
 
+        Dim tlpAware As New TableLayoutPanel With {
+            .Dock = DockStyle.Fill,
+            .ColumnCount = 1,
+            .RowCount = 6,
+            .BackColor = Drawing.Color.Transparent
+        }
+        tlpAware.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100.0F))
+        tlpAware.RowStyles.Add(New RowStyle(SizeType.Absolute, 58.0F))
+        tlpAware.RowStyles.Add(New RowStyle(SizeType.Absolute, 62.0F))
+        tlpAware.RowStyles.Add(New RowStyle(SizeType.Absolute, 110.0F))
+        tlpAware.RowStyles.Add(New RowStyle(SizeType.Absolute, 118.0F))
+        tlpAware.RowStyles.Add(New RowStyle(SizeType.Absolute, 28.0F))
+        tlpAware.RowStyles.Add(New RowStyle(SizeType.Percent, 100.0F))
+
+        Dim pnlHeaderAw As New Panel With {.Dock = DockStyle.Fill, .BackColor = Drawing.Color.Transparent}
         Dim lblTitulo As New Label With {
             .Text = "📊 Monitoreo y Análisis AWaRe (Uso Racional de Antimicrobianos)",
-            .Location = New Point(25, 20),
+            .Location = New Point(0, 0),
             .Font = New Drawing.Font("Segoe UI", 15.0F, Drawing.FontStyle.Bold),
             .ForeColor = Drawing.Color.FromArgb(30, 41, 59),
             .AutoSize = True
         }
-
         Dim lblSubtitulo As New Label With {
             .Text = "Clasificación de consumo según directrices de la OMS y COFEPRIS: Acceso, Vigilancia y Reserva.",
-            .Location = New Point(27, 50),
+            .Location = New Point(2, 30),
             .Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Regular),
             .ForeColor = Drawing.Color.FromArgb(100, 116, 139),
             .AutoSize = True
         }
+        pnlHeaderAw.Controls.Add(lblTitulo)
+        pnlHeaderAw.Controls.Add(lblSubtitulo)
 
         Dim pnlFiltros As New Panel With {
-            .Location = New Point(25, 80),
-            .Size = New Size(panelAware.ClientSize.Width - 50, 55),
-            .Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right,
+            .Dock = DockStyle.Fill,
+            .Margin = New Padding(0, 0, 0, 8),
             .BackColor = Drawing.Color.White
         }
         RedondearPanelBorde(pnlFiltros, 12, Drawing.Color.FromArgb(226, 232, 240), 1.0F)
 
         Dim lblMes As New Label With {.Text = "Mes:", .Location = New Point(15, 17), .AutoSize = True, .Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)}
+        cmbMesAware.Items.Clear()
         cmbMesAware.Items.AddRange(New String() {"TODOS", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"})
         cmbMesAware.SelectedIndex = 0
         cmbMesAware.Location = New Point(60, 14)
@@ -1257,21 +1290,15 @@ Public Class Form1
         EstilizarBotonSuave(btnFiltrarAware, 10, ColorPrimario, ColorPrimarioHover, Drawing.Color.White)
 
         btnImprimirAware.Text = "🖨 Imprimir Informe AWaRe"
-        btnImprimirAware.Location = New Point(510, 10)
+        btnImprimirAware.Location = New Point(505, 10)
         btnImprimirAware.Size = New Size(220, 35)
         btnImprimirAware.Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Bold)
         EstilizarBotonSuave(btnImprimirAware, 10, ColorExito, ColorExitoHover, Drawing.Color.White)
 
-        pnlFiltros.Controls.Add(lblMes)
-        pnlFiltros.Controls.Add(cmbMesAware)
-        pnlFiltros.Controls.Add(lblAnio)
-        pnlFiltros.Controls.Add(txtAnioAware)
-        pnlFiltros.Controls.Add(btnFiltrarAware)
-        pnlFiltros.Controls.Add(btnImprimirAware)
+        pnlFiltros.Controls.AddRange(New Control() {lblMes, cmbMesAware, lblAnio, txtAnioAware, btnFiltrarAware, btnImprimirAware})
 
-        pnlKpisContainer.Location = New Point(25, 145)
-        pnlKpisContainer.Size = New Size(panelAware.ClientSize.Width - 50, 105)
-        pnlKpisContainer.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+        pnlKpisContainer.Dock = DockStyle.Fill
+        pnlKpisContainer.Margin = New Padding(0, 0, 0, 8)
         pnlKpisContainer.BackColor = Drawing.Color.Transparent
 
         cardAcceso = CrearTarjetaKpi("ACCESO (Access)", ColorExito, lblKpiAccesoNum, lblKpiAccesoPct)
@@ -1279,29 +1306,24 @@ Public Class Form1
         cardRes = CrearTarjetaKpi("RESERVA (Reserve)", Drawing.Color.FromArgb(220, 38, 38), lblKpiResNum, lblKpiResPct)
         cardTot = CrearTarjetaKpi("TOTAL DISPENSADO", ColorPrimario, lblKpiTotalNum, lblKpiCumplimiento)
 
-        pnlKpisContainer.Controls.Add(cardAcceso)
-        pnlKpisContainer.Controls.Add(cardVigi)
-        pnlKpisContainer.Controls.Add(cardRes)
-        pnlKpisContainer.Controls.Add(cardTot)
-        AjustarTarjetasKpi()
+        pnlKpisContainer.Controls.AddRange(New Control() {cardAcceso, cardVigi, cardRes, cardTot})
 
-        picGraficoAware.Location = New Point(25, 260)
-        picGraficoAware.Size = New Size(panelAware.ClientSize.Width - 50, 110)
-        picGraficoAware.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+        picGraficoAware.Dock = DockStyle.Fill
+        picGraficoAware.Margin = New Padding(0, 0, 0, 8)
         picGraficoAware.BackColor = Drawing.Color.White
         picGraficoAware.BorderStyle = BorderStyle.None
 
         Dim lblTitTabla As New Label With {
             .Text = "Detalle de Salidas por Medicamento y Clasificación:",
-            .Location = New Point(25, 380),
+            .Dock = DockStyle.Fill,
+            .TextAlign = ContentAlignment.BottomLeft,
             .Font = New Drawing.Font("Segoe UI", 11.0F, Drawing.FontStyle.Bold),
-            .ForeColor = Drawing.Color.FromArgb(30, 41, 59),
-            .AutoSize = True
+            .ForeColor = Drawing.Color.FromArgb(30, 41, 59)
         }
 
-        pnlTablaAwareContainer.Location = New Point(25, 410)
-        pnlTablaAwareContainer.Size = New Size(panelAware.ClientSize.Width - 50, 240)
-        pnlTablaAwareContainer.Anchor = AnchorStyles.Top Or AnchorStyles.Left Or AnchorStyles.Right
+        pnlTablaAwareContainer.Dock = DockStyle.Fill
+        pnlTablaAwareContainer.Margin = New Padding(0, 4, 0, 0)
+        pnlTablaAwareContainer.Padding = New Padding(1)
         pnlTablaAwareContainer.BackColor = Drawing.Color.White
         RedondearPanelBorde(pnlTablaAwareContainer, 12, Drawing.Color.FromArgb(226, 232, 240), 1.0F)
 
@@ -1331,31 +1353,28 @@ Public Class Form1
         dgvDetalleAware.GridColor = Drawing.Color.FromArgb(226, 232, 240)
         dgvDetalleAware.AlternatingRowsDefaultCellStyle.BackColor = Drawing.Color.FromArgb(248, 250, 252)
         pnlTablaAwareContainer.Controls.Add(dgvDetalleAware)
+        HabilitarDobleBuffer(dgvDetalleAware)
 
-        panelAware.Controls.Add(lblTitulo)
-        panelAware.Controls.Add(lblSubtitulo)
-        panelAware.Controls.Add(pnlFiltros)
-        panelAware.Controls.Add(pnlKpisContainer)
-        panelAware.Controls.Add(picGraficoAware)
-        panelAware.Controls.Add(lblTitTabla)
-        panelAware.Controls.Add(pnlTablaAwareContainer)
+        tlpAware.Controls.Add(pnlHeaderAw, 0, 0)
+        tlpAware.Controls.Add(pnlFiltros, 0, 1)
+        tlpAware.Controls.Add(pnlKpisContainer, 0, 2)
+        tlpAware.Controls.Add(picGraficoAware, 0, 3)
+        tlpAware.Controls.Add(lblTitTabla, 0, 4)
+        tlpAware.Controls.Add(pnlTablaAwareContainer, 0, 5)
+
+        panelAware.Controls.Add(tlpAware)
+        AjustarTarjetasKpi()
     End Sub
 
     Private Sub AjustarTarjetasKpi()
         If pnlKpisContainer IsNot Nothing AndAlso cardAcceso IsNot Nothing Then
-            Dim totalW As Integer = pnlKpisContainer.ClientSize.Width
-            Dim wCard As Integer = Math.Max(150, (totalW - 36) \ 4)
-            cardAcceso.Size = New Size(wCard, 100)
-            cardAcceso.Location = New Point(0, 0)
+            Dim totalW As Integer = Math.Max(640, pnlKpisContainer.ClientSize.Width)
+            Dim wCard As Integer = (totalW - 36) \ 4
 
-            cardVigi.Size = New Size(wCard, 100)
-            cardVigi.Location = New Point(wCard + 12, 0)
-
-            cardRes.Size = New Size(wCard, 100)
-            cardRes.Location = New Point((wCard * 2) + 24, 0)
-
-            cardTot.Size = New Size(wCard, 100)
-            cardTot.Location = New Point((wCard * 3) + 36, 0)
+            cardAcceso.SetBounds(0, 0, wCard, 100)
+            cardVigi.SetBounds(wCard + 12, 0, wCard, 100)
+            cardRes.SetBounds((wCard * 2) + 24, 0, wCard, 100)
+            cardTot.SetBounds((wCard * 3) + 36, 0, totalW - ((wCard * 3) + 36), 100)
         End If
     End Sub
 
@@ -1506,6 +1525,7 @@ Public Class Form1
             lblKpiCumplimiento.ForeColor = Drawing.Color.FromArgb(220, 38, 38)
         End If
 
+        AjustarTarjetasKpi()
         picGraficoAware.Invalidate()
     End Sub
 
@@ -1524,7 +1544,7 @@ Public Class Form1
             End Using
         End Using
 
-        Dim anchoGrafico As Integer = picGraficoAware.Width - 60
+        Dim anchoGrafico As Integer = Math.Max(100, picGraficoAware.Width - 60)
         Dim altoBarra As Integer = 32
         Dim xInicio As Integer = 30
         Dim yBarra As Integer = 40
@@ -1616,7 +1636,6 @@ Public Class Form1
         vistaPrevia.ShowDialog(Me)
     End Sub
 
-    ' EVENTO PARA RESETEAR PÁGINAS AWARE
     Private Sub docImprimirAware_BeginPrint(sender As Object, e As PrintEventArgs) Handles docImprimirAware.BeginPrint
         numPaginaReporte = 0
     End Sub
@@ -1746,7 +1765,6 @@ Public Class Form1
 
         Y += 26
 
-        Dim filasImpresas As Integer = 0
         For Each r As DataRow In dtDetalleAwareSource.Rows
             Dim cat As String = r("Categoría AWaRe").ToString()
             Dim gen As String = r("Genérico").ToString().Trim()
@@ -1773,7 +1791,6 @@ Public Class Form1
 
             Y += CInt(altoFilaAw)
             g.DrawLine(New Pen(Drawing.Color.FromArgb(226, 232, 240), 1.0F), margenIzq, Y, margenDer, Y)
-            filasImpresas += 1
         Next
 
         Y = e.PageBounds.Height - 110
@@ -1912,34 +1929,25 @@ Public Class Form1
         vistaPrevia.ShowDialog(Me)
     End Sub
 
-    ' =========================================================================
-    ' EVENTO: REINICIO DE CONTADORES ANTES DE GENERAR REPORTE O VISTA PREVIA
-    ' =========================================================================
     Private Sub docImprimir_BeginPrint(sender As Object, e As Printing.PrintEventArgs) Handles docImprimir.BeginPrint
         numPaginaReporte = 0
         indiceImpresion = 0
         codigoActualGrupo = ""
     End Sub
 
-    ' =========================================================================
-    ' MOTOR DE IMPRESIÓN OFICIAL: AGRUPADO, ULTRA COMPACTO, AWARE Y NÍTIDO
-    ' =========================================================================
     Private Sub docImprimir_PrintPage(sender As Object, e As PrintPageEventArgs) Handles docImprimir.PrintPage
         numPaginaReporte += 1
         Dim g As Graphics = e.Graphics
 
-        ' Alta calidad de renderizado vectorial
         g.SmoothingMode = SmoothingMode.AntiAlias
         g.PixelOffsetMode = PixelOffsetMode.HighQuality
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
         g.InterpolationMode = InterpolationMode.HighQualityBicubic
 
-        ' Fuentes para cabeceras y pie
         Dim fuenteTitulo As New Font("Segoe UI", 12.0F, FontStyle.Bold)
         Dim fuenteSub As New Font("Segoe UI", 8.5F, FontStyle.Regular)
         Dim fuenteSubBold As New Font("Segoe UI", 8.5F, FontStyle.Bold)
 
-        ' FUENTES DE TABLA ULTRA REDUCIDAS (Para máxima densidad de información)
         Dim fuenteTablaHeader As New Font("Segoe UI", 7.0F, FontStyle.Bold)
         Dim fuenteTabla As New Font("Segoe UI", 6.5F, FontStyle.Regular)
         Dim fuenteGrupo As New Font("Segoe UI", 7.0F, FontStyle.Bold)
@@ -1953,7 +1961,6 @@ Public Class Form1
         Dim anchoTotal As Integer = margenDer - margenIzq
         Dim Y As Integer = 35
 
-        ' --- CABECERA DEL REPORTE ---
         Dim xHeader As Integer = margenIzq
         If picLogoConfig.Image IsNot Nothing Then
             Dim rectLogo As Rectangle = CalcularRectanguloProporcional(picLogoConfig.Image, margenIzq, Y, 110, 75)
@@ -1972,7 +1979,6 @@ Public Class Form1
         Dim tituloBitacora As String = "BITÁCORA OFICIAL DE CONTROL DE GRUPO IV - ANTIMICROBIANOS"
         g.DrawString(tituloBitacora, fuenteSubBold, brochaNegra, xHeader, Y + 48)
 
-        ' Regresa el Subtítulo a Mes/Año
         Dim strPeriodo As String = "Periodo: Mes " & cmbMesRep.Text & " del Año " & txtAnioRep.Text & "  |  Emisión: " & DateTime.Now.ToString("dd/MM/yyyy HH:mm") & "  |  Pág. " & numPaginaReporte.ToString()
         g.DrawString(strPeriodo, fuenteSub, Brushes.DimGray, xHeader, Y + 62)
 
@@ -1980,7 +1986,6 @@ Public Class Form1
         g.DrawLine(New Pen(ColorPrimario, 1.5F), margenIzq, Y, margenDer, Y)
         Y += 4
 
-        ' --- CÁLCULO DE COLUMNAS ULTRA OPTIMIZADO ---
         Dim wFecha As Integer = CInt(anchoTotal * 0.1)
         Dim wLoteCad As Integer = CInt(anchoTotal * 0.16)
         Dim wStock As Integer = CInt(anchoTotal * 0.16)
@@ -1993,7 +1998,6 @@ Public Class Form1
         Dim xMovFac As Integer = xStock + wStock
         Dim xTercero As Integer = xMovFac + wMovFac
 
-        ' --- ENCABEZADOS DE TABLA ---
         Dim altoHeader As Integer = 18
         g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(241, 245, 249)), margenIzq, Y, anchoTotal, altoHeader)
         g.DrawRectangle(New Pen(Drawing.Color.FromArgb(203, 213, 225), 1.2F), margenIzq, Y, anchoTotal, altoHeader)
@@ -2020,14 +2024,10 @@ Public Class Form1
 
         Dim esPrimerRegistroPagina As Boolean = True
 
-        ' --- DIBUJO DE FILAS ---
         While indiceImpresion < dtImprimir.Rows.Count
             Dim fila As DataRow = dtImprimir.Rows(indiceImpresion)
             Dim codigoStr As String = If(fila.Table.Columns.Contains("Codigo"), fila("Codigo").ToString(), "")
 
-            ' =========================================================
-            ' LÓGICA DE AGRUPADOR AZUL CON BADGE AWARE
-            ' =========================================================
             If codigoStr <> codigoActualGrupo OrElse esPrimerRegistroPagina Then
                 Dim genStrG As String = fila("Generico").ToString().Trim()
                 Dim distStrG As String = If(fila.Table.Columns.Contains("Distintivo"), fila("Distintivo").ToString().Trim(), "")
@@ -2050,7 +2050,6 @@ Public Class Form1
 
                 Y += espacioBlanco
 
-                ' Fondo de la banda azul
                 Dim rectGrupo As New RectangleF(margenIzq, Y, anchoTotal, altoGrupo)
                 g.FillRectangle(New SolidBrush(Drawing.Color.FromArgb(239, 246, 255)), rectGrupo)
                 g.DrawRectangle(New Pen(Drawing.Color.FromArgb(186, 230, 253), 1.0F), margenIzq, Y, anchoTotal, altoGrupo)
@@ -2058,7 +2057,6 @@ Public Class Form1
                 Dim sfGrupo As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center}
                 g.DrawString(tituloGrupo, fuenteGrupo, brochaNegra, New RectangleF(margenIzq + 4, Y, anchoTotal - anchoBadge - 10, altoGrupo), sfGrupo)
 
-                ' Dibujo del Badge AWaRe
                 If awareStrG <> "" AndAlso awareStrG <> "NO ASIGNADO" Then
                     Dim colorFondoAw As Drawing.Color = Drawing.Color.FromArgb(241, 245, 249)
                     Dim colorTextoAw As Drawing.Color = Drawing.Color.FromArgb(71, 85, 105)
@@ -2099,7 +2097,6 @@ Public Class Form1
                 esPrimerRegistroPagina = False
             End If
 
-            ' --- EXTRACCIÓN DE DATOS DE LA FILA ---
             Dim fechaRaw As String = fila("Fecha").ToString()
             Dim partesF As String() = fechaRaw.Split(" "c)
             Dim fechaSolo As String = partesF(0)
@@ -2154,7 +2151,6 @@ Public Class Form1
                 terceroStr = nomMed & If(cedMed <> "", " (Cédula: " & cedMed & ")", "")
             End If
 
-            ' Medir altura dinámica
             Dim sfFecha As SizeF = g.MeasureString(fechaCelda, fuenteTabla, wFecha - 4)
             Dim sfLote As SizeF = g.MeasureString(loteCadStr, fuenteTabla, wLoteCad - 4)
             Dim sfStock As SizeF = g.MeasureString(stockStr, fuenteTabla, wStock - 4)
@@ -2170,14 +2166,12 @@ Public Class Form1
                 Exit While
             End If
 
-            ' Dibujar textos ajustados
             g.DrawString(fechaCelda, fuenteTabla, brochaNegra, New RectangleF(xFecha + 2, Y + 1, wFecha - 4, altoFila))
             g.DrawString(loteCadStr, fuenteTabla, brochaNegra, New RectangleF(xLote + 2, Y + 1, wLoteCad - 4, altoFila))
             g.DrawString(stockStr, fuenteTabla, brochaNegra, New RectangleF(xStock + 2, Y + 1, wStock - 4, altoFila))
             g.DrawString(movFacStr, fuenteTabla, brochaNegra, New RectangleF(xMovFac + 2, Y + 1, wMovFac - 4, altoFila))
             g.DrawString(terceroStr, fuenteTabla, brochaNegra, New RectangleF(xTercero + 2, Y + 1, wTercero - 4, altoFila))
 
-            ' Dibujar bordes separadores
             g.DrawLine(penGrid, xLote, Y, xLote, Y + altoFila)
             g.DrawLine(penGrid, xStock, Y, xStock, Y + altoFila)
             g.DrawLine(penGrid, xMovFac, Y, xMovFac, Y + altoFila)
@@ -2188,7 +2182,6 @@ Public Class Form1
             indiceImpresion += 1
         End While
 
-        ' --- PIE DE PÁGINA (FIRMA OBLIGATORIA) ---
         Dim yFirma As Integer = e.PageBounds.Height - 55
         Dim firmaTexto As String = "________________________________________________"
         Dim respTexto As String = "Responsable Sanitario: " & If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim(), "No asignado")
@@ -2448,6 +2441,7 @@ Public Class Form1
             ConfigurarTablaSalidas()
         End If
     End Sub
+
     ' =========================================================
     ' 14. ESTILO VISUAL DE LA BARRA LATERAL (FLUENT DESIGN)
     ' =========================================================
@@ -2829,7 +2823,7 @@ Public Class Form1
                     End If
 
                 ElseIf DataGridView1.Columns.Contains("RFC") AndAlso Not DataGridView1.Columns.Contains("Surtido") Then
-                    Dim proveedor As String = DataGridView1.Rows(e.RowIndex).Cells("Proveedor / Razón Social").Value.ToString()
+                    Dim proveedor As String = DataGridView1.Rows(e.RowIndex).Cells("Proveedor").Value.ToString()
                     If MessageBox.Show("¿Eliminar a " & proveedor & "?", "Eliminar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) = DialogResult.Yes Then
                         Dim cmd As New SQLiteCommand("DELETE FROM Proveedores WHERE Proveedor = @prov", conexion)
                         cmd.Parameters.AddWithValue("@prov", proveedor)
@@ -2838,7 +2832,7 @@ Public Class Form1
                     End If
 
                 ElseIf DataGridView1.Columns.Contains("NombreMed") Then
-                    Dim cedula As String = DataGridView1.Rows(e.RowIndex).Cells("Cédula Profesional").Value.ToString()
+                    Dim cedula As String = DataGridView1.Rows(e.RowIndex).Cells("Cedula").Value.ToString()
                     If MessageBox.Show("¿Eliminar a este médico?", "Eliminar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) = DialogResult.Yes Then
                         Dim cmd As New SQLiteCommand("DELETE FROM Medicos WHERE Cedula = @ced", conexion)
                         cmd.Parameters.AddWithValue("@ced", cedula)
