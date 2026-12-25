@@ -1,4 +1,4 @@
-[readme_para_github.md](https://github.com/user-attachments/files/36841686/readme_para_github.md)
+
 # 💊 Gestión de Antimicrobianos 2026
 
 Sistema de escritorio desarrollado en **VB.NET (Windows Forms)** con base de datos **SQLite** para el control regulatorio, registro de entradas y salidas, monitoreo **AWaRe (OMS/COFEPRIS)** y generación de bitácoras oficiales de medicamentos antibióticos (Grupo IV).
@@ -103,4 +103,4 @@ C:\Gestion de Antimicrobianos\BaseDatos.db
 
 ## 📝 Licencia
 
-Este proyecto se distribuye bajo la licencia que definas en tu repositorio (por ejemplo, MIT o uso privado/propietario). Actualiza esta sección según tus necesidades.
+Este proyecto se distribuye bajo la licencia que definas en tu repositorio (por ejemplo, MIT o uso privado/propietario). Para venta exclusivamente, 
