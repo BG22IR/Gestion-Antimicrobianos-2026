@@ -9,6 +9,24 @@ Public Class FormSalida
     ' ==========================================
     Private Sub FormSalida_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         UIHelpers.AplicarEstiloFluentAjustado(Me)
+        Dim medico As GroupBox = Grupo("III. Receta y datos del médico",
+                Campo("Folio de receta", txtFolio), Campo("Cédula *", cmbCedula),
+                Campo("Nombre *", cmbNombreMed), Campo("Teléfono", txtTel),
+                Campo("Calle *", txtCalle), Campo("No. exterior", txtNoExt),
+                Campo("No. interior", txtNoInt), Campo("Colonia", txtColonia),
+                Campo("Ciudad", txtCiudad), Campo("Estado", txtEstado),
+                Campo("Código postal", txtCP), Campo("País", txtPais))
+        medico.Name = "grpMedico"
+        Armar(Me, {
+            Grupo("II. Tipo de movimiento", Campo("Movimiento *", cmbMovimiento)),
+            Grupo("I. Datos del medicamento",
+                Campo("Código *", txtCodigo), Campo("Denominación genérica", txtGenerico),
+                Campo("Denominación distintiva", txtDistintivo), Campo("Presentación", txtPresentacion),
+                Campo("Clasificación AWaRe", txtAware), Campo("Lote *", txtLote),
+                Campo("Caducidad *", txtCaducidad), Campo("Existencia", txtExistencia), Campo("Piezas surtidas *", txtSurtido)),
+            medico
+        }, {btnGuardarSalida})
+        cmbMovimiento.DropDownStyle = ComboBoxStyle.DropDownList
 
         cmbMovimiento.Items.Clear()
         cmbMovimiento.Items.AddRange(New String() {
@@ -53,6 +71,9 @@ Public Class FormSalida
     End Sub
 
     Sub AlternarCamposMedico(estado As Boolean)
+        For Each caja As Control In Me.Controls.Find("grpMedico", True)
+            caja.Visible = estado
+        Next
         cmbCedula.Visible = estado
         cmbNombreMed.Visible = estado
         txtCalle.Visible = estado
@@ -145,9 +166,16 @@ Public Class FormSalida
         Dim codigo As String = txtCodigo.Text.Trim()
         If codigo = "" Then
             MessageBox.Show("Ingresa el código del producto.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            txtCodigo.Focus()
             Return
         End If
+        Dim conReceta As Boolean = cmbMovimiento.Text.Contains("Receta")
+
+        If Not Completos(Campo("Lote", txtLote), Campo("Caducidad", txtCaducidad)) Then Return
+        If conReceta AndAlso Not Completos(Campo("Cédula", cmbCedula), Campo("Nombre del médico", cmbNombreMed),
+                                           Campo("Calle", txtCalle)) Then Return
+        ' "NO retenida" no exige folio
+        If cmbMovimiento.Text = "Salida con Receta Retenida" AndAlso
+           Not Completos(Campo("Folio de receta", txtFolio)) Then Return
 
         Dim cant As Double = 0
         If Not Double.TryParse(txtSurtido.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, cant) OrElse cant <= 0 Then
@@ -156,42 +184,97 @@ Public Class FormSalida
             Return
         End If
 
-        Dim exist As Double = 0
-        If Not Double.TryParse(txtExistencia.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, exist) Then
-            MessageBox.Show("No hay una existencia válida cargada para este producto.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
+        Try
+            Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
+                conexion.Open()
+                ' Si algo falla antes del Commit, no se guarda nada
+                Using transaccion As SQLiteTransaction = conexion.BeginTransaction()
+                    Dim gen As String = txtGenerico.Text.Trim()
+                    Dim dis As String = txtDistintivo.Text.Trim()
+                    Dim pres As String = txtPresentacion.Text.Trim()
+                    Dim aware As String = txtAware.Text.Trim()
+                    Dim stockAnt As Double = 0
+                    Dim existe As Boolean = False
 
-        If cant > exist Then
-            MessageBox.Show("Stock insuficiente.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
-
-        Dim nuevoSaldo As Double = exist - cant
-
-        Using conn As New SQLiteConnection(ConfigDB.CadenaConexion)
-            conn.Open()
-            Using trans As SQLiteTransaction = conn.BeginTransaction()
-                Try
-                    Using cmdUpd As New SQLiteCommand(
-                        "UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conn, trans)
-                        cmdUpd.Parameters.AddWithValue("@saldo", nuevoSaldo)
-                        cmdUpd.Parameters.AddWithValue("@cod", codigo)
-                        cmdUpd.ExecuteNonQuery()
+                    ' Leer el producto y su existencia real dentro de la transacción
+                    Using cmd As New SQLiteCommand("SELECT * FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
+                        cmd.Parameters.AddWithValue("@cod", codigo)
+                        Using lector As SQLiteDataReader = cmd.ExecuteReader()
+                            If lector.Read() Then
+                                existe = True
+                                gen = lector("Generico").ToString()
+                                dis = lector("Distintivo").ToString()
+                                pres = lector("Presentacion").ToString()
+                                aware = lector("AWARE").ToString()
+                                If Not IsDBNull(lector("ExistenciaActual")) Then stockAnt = Convert.ToDouble(lector("ExistenciaActual"))
+                            End If
+                        End Using
                     End Using
 
-                    trans.Commit()
-                    MessageBox.Show($"Salida registrada correctamente. Saldo restante: {nuevoSaldo}",
-                                    "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                    txtExistencia.Text = nuevoSaldo.ToString()
+                    If Not existe OrElse cant > stockAnt Then
+                        MessageBox.Show(If(existe, "Stock insuficiente.", "Producto no encontrado."), "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                        Return
+                    End If
+                    Dim saldo As Double = stockAnt - cant
+
+                    If conReceta AndAlso cmbCedula.Text.Trim() <> "" Then
+                        Using cmdMed As New SQLiteCommand(
+                            "INSERT OR IGNORE INTO Medicos (Cedula, NombreMed, Calle, NoInt, NoExt, Colonia, Ciudad, Estado, CP, Pais, Tel) " &
+                            "VALUES (@ced, @nom, @c, @ni, @ne, @col, @ciu, @est, @cp, @pai, @tel)", conexion, transaccion)
+                        cmdMed.Parameters.AddWithValue("@ced", cmbCedula.Text.Trim())
+                        cmdMed.Parameters.AddWithValue("@nom", cmbNombreMed.Text.Trim().ToUpper())
+                        cmdMed.Parameters.AddWithValue("@c", txtCalle.Text.Trim().ToUpper())
+                        cmdMed.Parameters.AddWithValue("@ni", txtNoInt.Text.Trim())
+                        cmdMed.Parameters.AddWithValue("@ne", txtNoExt.Text.Trim())
+                        cmdMed.Parameters.AddWithValue("@col", txtColonia.Text.Trim().ToUpper())
+                        cmdMed.Parameters.AddWithValue("@ciu", txtCiudad.Text.Trim().ToUpper())
+                        cmdMed.Parameters.AddWithValue("@est", txtEstado.Text.Trim().ToUpper())
+                        cmdMed.Parameters.AddWithValue("@cp", txtCP.Text.Trim())
+                        cmdMed.Parameters.AddWithValue("@pai", txtPais.Text.Trim().ToUpper())
+                        cmdMed.Parameters.AddWithValue("@tel", txtTel.Text.Trim())
+                            cmdMed.ExecuteNonQuery()
+                        End Using
+                    End If
+
+                    Using cmdInv As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conexion, transaccion)
+                        cmdInv.Parameters.AddWithValue("@saldo", saldo)
+                        cmdInv.Parameters.AddWithValue("@cod", codigo)
+                        cmdInv.ExecuteNonQuery()
+                    End Using
+
+                    Using cmdMov As New SQLiteCommand(
+                        "INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) " &
+                        "VALUES (@fecha, @cod, @gen, @dis, @pres, @aw, @lote, @cad, @ext, @sur, @saldo, @mov, @fol, @ced, @nom, @dir, @tel)", conexion, transaccion)
+                        cmdMov.Parameters.AddWithValue("@fecha", DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
+                        cmdMov.Parameters.AddWithValue("@cod", codigo)
+                        cmdMov.Parameters.AddWithValue("@gen", gen)
+                        cmdMov.Parameters.AddWithValue("@dis", dis)
+                        cmdMov.Parameters.AddWithValue("@pres", pres)
+                        cmdMov.Parameters.AddWithValue("@aw", aware)
+                        cmdMov.Parameters.AddWithValue("@lote", txtLote.Text.Trim())
+                        cmdMov.Parameters.AddWithValue("@cad", txtCaducidad.Text.Trim())
+                        cmdMov.Parameters.AddWithValue("@ext", stockAnt)
+                        cmdMov.Parameters.AddWithValue("@sur", cant)
+                        cmdMov.Parameters.AddWithValue("@saldo", saldo)
+                        cmdMov.Parameters.AddWithValue("@mov", cmbMovimiento.Text)
+                        cmdMov.Parameters.AddWithValue("@fol", txtFolio.Text.Trim())
+                        cmdMov.Parameters.AddWithValue("@ced", If(conReceta, cmbCedula.Text.Trim(), ""))
+                        cmdMov.Parameters.AddWithValue("@nom", If(conReceta, cmbNombreMed.Text.Trim().ToUpper(), ""))
+                        cmdMov.Parameters.AddWithValue("@dir", If(conReceta, String.Join(" ", {txtCalle.Text, txtNoExt.Text, txtNoInt.Text, txtColonia.Text, txtCiudad.Text}.Where(Function(t) t.Trim() <> "")).ToUpper(), ""))
+                        cmdMov.Parameters.AddWithValue("@tel", If(conReceta, txtTel.Text.Trim(), ""))
+                        cmdMov.ExecuteNonQuery()
+                    End Using
+
+                    transaccion.Commit()
+                    MessageBox.Show($"Salida registrada. Saldo restante: {saldo}", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    txtExistencia.Text = saldo.ToString()
                     txtSurtido.Clear()
                     txtCodigo.Focus()
-                Catch ex As Exception
-                    trans.Rollback()
-                    MessageBox.Show("Error al guardar la salida:" & vbCrLf & ex.Message,
-                                    "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                End Try
+                End Using
             End Using
-        End Using
+        Catch ex As Exception
+            MessageBox.Show("No se guardó el movimiento:" & vbCrLf & ex.Message,
+                            "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 End Class

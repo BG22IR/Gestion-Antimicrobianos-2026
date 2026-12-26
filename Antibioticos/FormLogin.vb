@@ -153,6 +153,12 @@ Public Class FormLogin
                         If lector.Read() Then
                             Dim passGuardada As String = lector("Password").ToString()
                             If SeguridadHelper.VerificarPassword(pass, passGuardada) Then
+                                Dim idUsuario As Integer = Convert.ToInt32(lector("Id"))
+                                ' Contraseñas de fábrica o en texto plano deben cambiarse
+                                If pass = "admin" OrElse pass = "admin123" OrElse passGuardada.Split("."c).Length <> 3 Then
+                                    If Not CambiarPassword(idUsuario) Then Return
+                                End If
+
                                 SesionActual.IdUsuario = Convert.ToInt32(lector("Id"))
                                 SesionActual.Usuario = lector("Usuario").ToString()
                                 SesionActual.NombreCompleto = If(IsDBNull(lector("Nombre")), "", lector("Nombre").ToString())
@@ -178,6 +184,27 @@ Public Class FormLogin
                 "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
         End Try
     End Sub
+
+    Private Function CambiarPassword(idUsuario As Integer) As Boolean
+        Dim nueva As String = InputBox("Por seguridad, escribe una contraseña nueva (mínimo 8 caracteres)." & vbCrLf &
+                                       "Nota: se verá en pantalla mientras la escribes.", "Cambiar contraseña")
+        If nueva = "" Then Return False
+        If nueva.Length < 8 OrElse nueva = "admin123" OrElse
+           nueva <> InputBox("Escríbela otra vez para confirmar.", "Cambiar contraseña") Then
+            MessageBox.Show("La contraseña es muy corta o no coincide. Vuelve a iniciar sesión para intentarlo.")
+            Return False
+        End If
+
+        Using con As New SQLiteConnection(ConfigDB.CadenaConexion)
+            con.Open()
+            Using cmd As New SQLiteCommand("UPDATE Usuarios SET Password = @p WHERE Id = @id", con)
+                cmd.Parameters.AddWithValue("@p", SeguridadHelper.HashPassword(nueva))
+                cmd.Parameters.AddWithValue("@id", idUsuario)
+                cmd.ExecuteNonQuery()
+            End Using
+        End Using
+        Return True
+    End Function
 
     Private Sub btnSalir_Click(sender As Object, e As EventArgs) Handles btnSalir.Click
         Me.DialogResult = DialogResult.Cancel

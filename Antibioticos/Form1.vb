@@ -133,32 +133,12 @@ Public Class Form1
     ' =========================================================
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
-        ' --- LÓGICA DE RUTA CON RESPALDO SI NO HAY PERMISOS EN C:\ ---
-        carpetaDatos = "C:\Gestion de Antimicrobianos"
+        Aspecto.Activar()
 
-        Try
-            If Not IO.Directory.Exists(carpetaDatos) Then
-                IO.Directory.CreateDirectory(carpetaDatos)
-            End If
-            Dim archivoPrueba As String = IO.Path.Combine(carpetaDatos, ".permiso_tmp")
-            IO.File.WriteAllText(archivoPrueba, "ok")
-            IO.File.Delete(archivoPrueba)
-        Catch ex As Exception
-            carpetaDatos = IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Gestion de Antimicrobianos")
-            If Not IO.Directory.Exists(carpetaDatos) Then
-                IO.Directory.CreateDirectory(carpetaDatos)
-            End If
-            MessageBox.Show("No se pudo escribir en C:\Gestion de Antimicrobianos." & vbCrLf &
-                            "Se usará la ruta alternativa:" & vbCrLf & carpetaDatos,
-                            "Aviso de Permisos", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-        End Try
-
-        Dim rutaBaseDatos As String = IO.Path.Combine(carpetaDatos, "BaseDatos.db")
-        cadenaConexion = "Data Source=" & rutaBaseDatos & ";Version=3;Journal Mode=WAL;"
-        ' -------------------------------------------------------------
-
-        ' Crear toda la base de datos ANTES de validar licencia y login
-        CrearBaseDeDatosSiNoExiste()
+        ' Una sola ruta y una sola inicialización de la base (ver ConfigBD.vb)
+        carpetaDatos = ConfigDB.RutaCarpetaApp
+        cadenaConexion = ConfigDB.CadenaConexion
+        ConfigDB.InicializarBaseDatos()
 
         Dim msgErrorLic As String = ""
         If Not LicenciaManager.ValidarLicenciaActual(msgErrorLic) Then
@@ -194,8 +174,6 @@ Public Class Form1
         tmrAnimIndicador.Interval = 10
         AddHandler tmrAnimIndicador.Tick, AddressOf AnimarIndicadorMenu_Tick
 
-        tmrFade.Interval = 15
-        AddHandler tmrFade.Tick, AddressOf AnimarFade_Tick
 
         AplicarEstiloFluent()
         ConfigurarIndicadorMenu()
@@ -219,41 +197,6 @@ Public Class Form1
         Catch ex As Exception
         End Try
     End Sub
-
-    Private Sub CrearBaseDeDatosSiNoExiste()
-        Using conexion As New SQLiteConnection(cadenaConexion)
-            conexion.Open()
-            Dim comando As New SQLiteCommand(conexion)
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Inventario (Codigo TEXT PRIMARY KEY, Generico TEXT, Distintivo TEXT, Presentacion TEXT, AWARE TEXT, ExistenciaActual REAL)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Proveedores (Proveedor TEXT PRIMARY KEY, RFC TEXT, Direccion TEXT)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Entradas (Id INTEGER PRIMARY KEY AUTOINCREMENT, Fecha TEXT, Codigo TEXT, Generico TEXT, Distintivo TEXT, Presentacion TEXT, AWARE TEXT, Lote TEXT, Caducidad TEXT, Existencia REAL, Surtido REAL, Saldo REAL, Factura TEXT, Proveedor TEXT, RFC TEXT, Direccion TEXT)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Medicos (Cedula TEXT PRIMARY KEY, NombreMed TEXT, Calle TEXT, NoInt TEXT, NoExt TEXT, Colonia TEXT, Ciudad TEXT, Estado TEXT, CP TEXT, Pais TEXT, Tel TEXT)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Salidas (Id INTEGER PRIMARY KEY AUTOINCREMENT, Fecha TEXT, Codigo TEXT, Generico TEXT, Distintivo TEXT, Presentacion TEXT, AWARE TEXT, Lote TEXT, Caducidad TEXT, Existencia REAL, Surtido REAL, Saldo REAL, Movimiento TEXT, Folio TEXT, Cedula TEXT, Nombre TEXT, Direccion TEXT, Telefono TEXT)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Configuracion (Id INTEGER PRIMARY KEY, NombreFarmacia TEXT, Direccion TEXT, Responsable TEXT, RutaLogo TEXT)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "INSERT OR IGNORE INTO Configuracion (Id, NombreFarmacia, Direccion, Responsable, RutaLogo) VALUES (1, '', '', '', '')"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "CREATE TABLE IF NOT EXISTS Usuarios (Id INTEGER PRIMARY KEY AUTOINCREMENT, Usuario TEXT UNIQUE, Password TEXT, Nombre TEXT, Rol TEXT)"
-            comando.ExecuteNonQuery()
-
-            comando.CommandText = "INSERT OR IGNORE INTO Usuarios (Id, Usuario, Password, Nombre, Rol) VALUES (1, 'admin', 'admin', 'Administrador General', 'ADMIN')"
-            comando.ExecuteNonQuery()
-        End Using
-    End Sub
-
 
     ' =========================================================
     ' 2. FUNCIONES DE DIBUJO SUAVE Y ANTI-ALIASING
@@ -405,12 +348,14 @@ Public Class Form1
     ' =========================================================
     ' 4. MOTOR DE TRANSICIÓN FADE IN / FADE OUT
     ' =========================================================
-    Private Sub CambiarVistaConFade(nuevoControl As Control, Optional saltarAnimacion As Boolean = False)
-        If controlActualVisible Is nuevoControl AndAlso Not saltarAnimacion Then
+    Private Sub CambiarVistaConFade(nuevoControl As Control, Optional saltarAnimacion As Boolean = False, Optional cargar As Action = Nothing)
+        If controlActualVisible Is nuevoControl AndAlso Not saltarAnimacion AndAlso cargar Is Nothing Then
+            pnlIndicadorMenu.Top = targetYIndicador
             Return
         End If
 
         If saltarAnimacion OrElse controlActualVisible Is Nothing Then
+            cargar?.Invoke()
             OcultarTodasLasVistas()
             nuevoControl.Visible = True
             nuevoControl.BringToFront()
@@ -431,49 +376,56 @@ Public Class Form1
         controlProximoVisible = nuevoControl
         alphaFade = 1.0F
 
+        ' La imagen anterior cubre la pantalla mientras se prepara la nueva
         picFadeOverlay.Image = bmpVistaAnterior
-        picFadeOverlay.Visible = True
+        picFadeOverlay.Visible = bmpVistaAnterior IsNot Nothing
         picFadeOverlay.BringToFront()
 
+        cargar?.Invoke()   ' se carga la tabla nueva detrás de la imagen anterior
         OcultarTodasLasVistas()
-        controlProximoVisible.Visible = True
-        controlProximoVisible.BringToFront()
+        nuevoControl.Visible = True
+        nuevoControl.BringToFront()
+        controlActualVisible = nuevoControl
         picFadeOverlay.BringToFront()
 
-        tmrFade.Start()
-    End Sub
-
-    Private Sub AnimarFade_Tick(sender As Object, e As EventArgs)
-        alphaFade -= 0.18F
-
-        If alphaFade <= 0.05F OrElse bmpVistaAnterior Is Nothing Then
-            tmrFade.Stop()
-            picFadeOverlay.Visible = False
-            controlActualVisible = controlProximoVisible
-            If picFadeOverlay.Image IsNot Nothing Then
-                picFadeOverlay.Image = Nothing
-            End If
-            If bmpVistaAnterior IsNot Nothing Then
-                bmpVistaAnterior.Dispose()
-                bmpVistaAnterior = Nothing
-            End If
-        Else
-            Dim bmpTemp As New Bitmap(bmpVistaAnterior.Width, bmpVistaAnterior.Height)
-            Using g As Graphics = Graphics.FromImage(bmpTemp)
-                Dim matriz As New ColorMatrix() With {.Matrix33 = alphaFade}
-                Dim attr As New ImageAttributes()
-                attr.SetColorMatrix(matriz, ColorMatrixFlag.Default, ColorAdjustType.Bitmap)
-
-                g.DrawImage(bmpVistaAnterior, New Rectangle(0, 0, bmpTemp.Width, bmpTemp.Height),
-                            0, 0, bmpVistaAnterior.Width, bmpVistaAnterior.Height, GraphicsUnit.Pixel, attr)
-            End Using
-
-            Dim imgVieja As Image = picFadeOverlay.Image
-            picFadeOverlay.Image = bmpTemp
-            If imgVieja IsNot Nothing AndAlso imgVieja IsNot bmpVistaAnterior Then
-                imgVieja.Dispose()
-            End If
+        Dim inicioY As Integer = pnlIndicadorMenu.Top
+        If bmpVistaAnterior Is Nothing Then
+            pnlIndicadorMenu.Top = targetYIndicador
+            Return
         End If
+
+        Using bmpNueva As New Bitmap(bmpVistaAnterior.Width, bmpVistaAnterior.Height)
+            Dim area As New Rectangle(0, 0, bmpNueva.Width, bmpNueva.Height)
+            picFadeOverlay.Visible = False
+            pnlContenedorVistas.DrawToBitmap(bmpNueva, area)
+            picFadeOverlay.Visible = True
+
+            ' Fundido: la vista nueva aparece mientras la anterior se desvanece
+            Dim opacidad As Single = 1.0F
+            Dim matriz As New ColorMatrix()
+            Using atributos As New ImageAttributes()
+                Dim pintar As PaintEventHandler =
+                    Sub(s, e)
+                        matriz.Matrix33 = opacidad
+                        atributos.SetColorMatrix(matriz)
+                        e.Graphics.DrawImage(bmpNueva, area)
+                        e.Graphics.DrawImage(bmpVistaAnterior, area, 0, 0, area.Width, area.Height, GraphicsUnit.Pixel, atributos)
+                    End Sub
+                picFadeOverlay.Image = Nothing
+                AddHandler picFadeOverlay.Paint, pintar
+                Aspecto.Animar(150, Sub(t)
+                                        opacidad = CSng(1 - t)
+                                        pnlIndicadorMenu.Top = inicioY + CInt((targetYIndicador - inicioY) * t)
+                                        picFadeOverlay.Refresh()
+                                        Panel1.Update()
+                                    End Sub)
+                RemoveHandler picFadeOverlay.Paint, pintar
+            End Using
+        End Using
+
+        picFadeOverlay.Visible = False
+        bmpVistaAnterior.Dispose()
+        bmpVistaAnterior = Nothing
     End Sub
 
     Private Sub OcultarTodasLasVistas()
@@ -484,32 +436,29 @@ Public Class Form1
         pnlModuloTablas.Visible = False
     End Sub
 
-    Private Sub SeleccionarMenu(btn As Button, controlVista As Control, Optional forzarInmediato As Boolean = False)
+    Private Sub SeleccionarMenu(btn As Button, controlVista As Control, Optional forzarInmediato As Boolean = False, Optional cargar As Action = Nothing)
+        Navegacion.Cerrar()
         botonActivoActual = btn
 
         targetYIndicador = btn.Top + ((btn.Height - pnlIndicadorMenu.Height) \ 2)
-        If forzarInmediato Then
-            pnlIndicadorMenu.Top = targetYIndicador
-        Else
-            tmrAnimIndicador.Start()
-        End If
+        If forzarInmediato Then pnlIndicadorMenu.Top = targetYIndicador
 
         For Each ctrl As Control In Panel1.Controls
             If TypeOf ctrl Is Button Then
                 Dim b As Button = CType(ctrl, Button)
                 If b Is btn Then
                     b.BackColor = Drawing.Color.FromArgb(239, 246, 255)
-                    b.ForeColor = ColorPrimario
+                    b.ForeColor = Drawing.Color.FromArgb(11, 58, 107)
                     b.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)
                 Else
-                    b.BackColor = Drawing.Color.FromArgb(248, 250, 252)
-                    b.ForeColor = Drawing.Color.FromArgb(71, 85, 105)
+                    b.BackColor = Drawing.Color.FromArgb(11, 58, 107)
+                    b.ForeColor = Drawing.Color.White
                     b.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Regular)
                 End If
             End If
         Next
 
-        CambiarVistaConFade(controlVista, forzarInmediato)
+        CambiarVistaConFade(controlVista, forzarInmediato, cargar)
     End Sub
 
 
@@ -521,28 +470,23 @@ Public Class Form1
     End Sub
 
     Private Sub Button2_Click(sender As Object, e As EventArgs) Handles Button2.Click
-        ConfigurarTablaEntradas()
-        SeleccionarMenu(Button2, pnlModuloTablas)
+        SeleccionarMenu(Button2, pnlModuloTablas, cargar:=AddressOf ConfigurarTablaEntradas)
     End Sub
 
     Private Sub Button3_Click(sender As Object, e As EventArgs) Handles Button3.Click
-        ConfigurarTablaSalidas()
-        SeleccionarMenu(Button3, pnlModuloTablas)
+        SeleccionarMenu(Button3, pnlModuloTablas, cargar:=AddressOf ConfigurarTablaSalidas)
     End Sub
 
     Private Sub Button4_Click(sender As Object, e As EventArgs) Handles Button4.Click
-        ConfigurarTablaMedicos()
-        SeleccionarMenu(Button4, pnlModuloTablas)
+        SeleccionarMenu(Button4, pnlModuloTablas, cargar:=AddressOf ConfigurarTablaMedicos)
     End Sub
 
     Private Sub Button5_Click(sender As Object, e As EventArgs) Handles Button5.Click
-        ConfigurarTablaProveedores()
-        SeleccionarMenu(Button5, pnlModuloTablas)
+        SeleccionarMenu(Button5, pnlModuloTablas, cargar:=AddressOf ConfigurarTablaProveedores)
     End Sub
 
     Private Sub Button6_Click(sender As Object, e As EventArgs) Handles Button6.Click
-        ConfigurarTablaInventario()
-        SeleccionarMenu(Button6, pnlModuloTablas)
+        SeleccionarMenu(Button6, pnlModuloTablas, cargar:=AddressOf ConfigurarTablaInventario)
     End Sub
 
     Private Sub Button7_Click(sender As Object, e As EventArgs) Handles Button7.Click
@@ -818,8 +762,7 @@ Public Class Form1
             Return
         End If
 
-        Dim ventanaUsers As New FormUsuarios()
-        ventanaUsers.ShowDialog(Me)
+        Navegacion.Abrir(pnlContenedorVistas, New FormUsuarios(), "Usuarios y permisos", Nothing, deslizante:=False)
     End Sub
 
     Private Sub btnRespaldarBD_Click(sender As Object, e As EventArgs) Handles btnRespaldarBD.Click
@@ -1112,6 +1055,7 @@ Public Class Form1
     End Sub
 
     Private Sub ActualizarHeaderModulo(titulo As String)
+        AcomodarColumnas()
         txtBuscadorTabla.Clear()
         lblTituloModuloTabla.Text = titulo
         lblContadorRegistros.Text = "Total de registros: " & DataGridView1.Rows.Count.ToString("N0")
@@ -1132,7 +1076,8 @@ Public Class Form1
 
         DataGridView1.EnableHeadersVisualStyles = False
         DataGridView1.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None
-        DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = ColorOscuro
+        DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Drawing.Color.FromArgb(11, 58, 107)
+        DataGridView1.ColumnHeadersDefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(11, 58, 107)
         DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Drawing.Color.White
         DataGridView1.ColumnHeadersDefaultCellStyle.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)
         DataGridView1.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft
@@ -1142,14 +1087,60 @@ Public Class Form1
 
         DataGridView1.DefaultCellStyle.Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Regular)
         DataGridView1.DefaultCellStyle.ForeColor = Drawing.Color.FromArgb(30, 41, 59)
-        DataGridView1.DefaultCellStyle.WrapMode = DataGridViewTriState.True
+        DataGridView1.DefaultCellStyle.WrapMode = DataGridViewTriState.False
         DataGridView1.DefaultCellStyle.Padding = New Padding(6, 4, 6, 4)
-        DataGridView1.DefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(239, 246, 255)
-        DataGridView1.DefaultCellStyle.SelectionForeColor = ColorPrimario
-        DataGridView1.RowTemplate.Height = 44
+        DataGridView1.DefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(191, 219, 254)
+        DataGridView1.DefaultCellStyle.SelectionForeColor = Drawing.Color.FromArgb(15, 23, 42)
+        DataGridView1.RowTemplate.Height = 40
+        DataGridView1.AllowUserToResizeRows = False
+        HabilitarDobleBuffer(DataGridView1)
 
         DataGridView1.AlternatingRowsDefaultCellStyle.BackColor = Drawing.Color.FromArgb(248, 250, 252)
         DataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect
+    End Sub
+
+    ' Columnas legibles: ancho según el contenido y desplazamiento lateral si no caben
+    Private Sub AcomodarColumnas()
+        If DataGridView1.Columns.Count = 0 Then Return
+        DataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None
+        DataGridView1.ScrollBars = ScrollBars.Both
+        DataGridView1.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells)
+
+        Dim visibles = DataGridView1.Columns.Cast(Of DataGridViewColumn)().Where(Function(c) c.Visible).ToList()
+        For Each col In visibles
+            col.Width = Math.Max(80, Math.Min(col.Width, 260))   ' el texto largo se ve al pasar el cursor
+            If {"Codigo", "AWARE", "Lote", "Caducidad", "Existencia", "ExistenciaActual", "Surtido", "Saldo"}.Contains(col.Name) Then
+                col.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleCenter
+                col.HeaderCell.Style.Alignment = DataGridViewContentAlignment.MiddleCenter
+            End If
+        Next
+
+        ' Si sobra espacio se reparte entre todas las columnas
+        Dim libre As Integer = DataGridView1.ClientSize.Width - visibles.Sum(Function(c) c.Width) - SystemInformation.VerticalScrollBarWidth
+        If libre > 0 Then
+            For Each col In visibles
+                col.Width += libre \ visibles.Count
+            Next
+        Else
+            ' Deja fijas las columnas que identifican el registro
+            For Each nombre In {"Generico", "NombreMed", "Proveedor"}
+                If Not DataGridView1.Columns.Contains(nombre) Then Continue For
+                Dim clave = DataGridView1.Columns(nombre)
+                Dim anchoFijo = visibles.Where(Function(c) c.DisplayIndex <= clave.DisplayIndex).Sum(Function(c) c.Width)
+                If anchoFijo < DataGridView1.ClientSize.Width \ 2 Then clave.Frozen = True
+                Exit For
+            Next
+        End If
+    End Sub
+
+    Private Sub DataGridView1_CellMouseEnter(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellMouseEnter
+        If e.RowIndex >= 0 Then DataGridView1.Rows(e.RowIndex).DefaultCellStyle.BackColor = Drawing.Color.FromArgb(230, 240, 252)
+    End Sub
+
+    Private Sub DataGridView1_CellMouseLeave(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellMouseLeave
+        If e.RowIndex >= 0 AndAlso e.RowIndex < DataGridView1.Rows.Count Then
+            DataGridView1.Rows(e.RowIndex).DefaultCellStyle.BackColor = Drawing.Color.Empty
+        End If
     End Sub
 
     Private Sub DataGridView1_CellPainting(sender As Object, e As DataGridViewCellPaintingEventArgs) Handles DataGridView1.CellPainting
@@ -2504,6 +2495,7 @@ Public Class Form1
                     If MessageBox.Show(msgConfirm, "Confirmar Importación", MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then
                         Dim registros As Integer = 0
                         Dim omitidosDuplicados As Integer = 0
+                        Dim omitidosSinStock As Integer = 0
 
                         Dim idxSalFecha As Integer = BuscarIndiceColumna(colsNorm, New String() {"FECHA"}, 0)
                         Dim idxSalCod As Integer = BuscarIndiceColumna(colsNorm, New String() {"CODIGO"}, 1)
@@ -2646,6 +2638,25 @@ Public Class Form1
                                                 End If
                                             End Using
 
+                                            Using cmdDupS As New SQLiteCommand("SELECT COUNT(*) FROM Salidas WHERE Fecha = @f AND Codigo = @c AND Lote = @l AND Surtido = @s AND Folio = @fol AND Cedula = @ced AND Movimiento = @m", conexion, transaccion)
+                                                cmdDupS.Parameters.AddWithValue("@f", fFecha)
+                                                cmdDupS.Parameters.AddWithValue("@c", fCod)
+                                                cmdDupS.Parameters.AddWithValue("@l", fLot)
+                                                cmdDupS.Parameters.AddWithValue("@s", fCant)
+                                                cmdDupS.Parameters.AddWithValue("@fol", fFol)
+                                                cmdDupS.Parameters.AddWithValue("@ced", fCed)
+                                                cmdDupS.Parameters.AddWithValue("@m", fMov)
+                                                If Convert.ToInt32(cmdDupS.ExecuteScalar()) > 0 Then
+                                                    omitidosDuplicados += 1
+                                                    Continue For
+                                                End If
+                                            End Using
+
+                                            If fCant <= 0 OrElse fCant > exisActual Then
+                                                omitidosSinStock += 1
+                                                Continue For
+                                            End If
+
                                             Dim nuevoSaldo As Double = exisActual - fCant
 
                                             Using cmdSal As New SQLiteCommand("INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7, @p8, @p9, @p10, @p11, @p12, @p13, @p14, @p15, @p16)", conexion, transaccion)
@@ -2717,6 +2728,9 @@ Public Class Form1
                         If omitidosDuplicados > 0 Then
                             msgFinal &= vbCrLf & "Se omitieron " & omitidosDuplicados & " fila(s) duplicada(s) ya registradas."
                         End If
+                        If omitidosSinStock > 0 Then
+                            msgFinal &= vbCrLf & "Se omitieron " & omitidosSinStock & " salida(s) sin existencia suficiente o con cantidad inválida."
+                        End If
                         MessageBox.Show(msgFinal, "Finalizado", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
                         If pnlModuloTablas.Visible Then
@@ -2737,21 +2751,17 @@ Public Class Form1
     End Sub
 
     Private Sub btnNuevaEntrada_Click(sender As Object, e As EventArgs) Handles btnNuevaEntrada.Click
-        Dim ventanaCaptura As New FormEntrada()
-        ventanaCaptura.StartPosition = FormStartPosition.CenterScreen
-        ventanaCaptura.ShowDialog(Me)
-        If pnlModuloTablas.Visible AndAlso Not panelInicio.Visible Then
-            ConfigurarTablaEntradas()
-        End If
+        Navegacion.Abrir(pnlContenedorVistas, New FormEntrada(), "Nueva entrada",
+                         Sub()
+                             If pnlModuloTablas.Visible AndAlso Not panelInicio.Visible Then ConfigurarTablaEntradas()
+                         End Sub)
     End Sub
 
     Private Sub btnNuevaSalida_Click(sender As Object, e As EventArgs) Handles btnNuevaSalida.Click
-        Dim ventanaSalida As New FormSalida()
-        ventanaSalida.StartPosition = FormStartPosition.CenterScreen
-        ventanaSalida.ShowDialog(Me)
-        If pnlModuloTablas.Visible AndAlso Not panelInicio.Visible Then
-            ConfigurarTablaSalidas()
-        End If
+        Navegacion.Abrir(pnlContenedorVistas, New FormSalida(), "Nueva salida",
+                         Sub()
+                             If pnlModuloTablas.Visible AndAlso Not panelInicio.Visible Then ConfigurarTablaSalidas()
+                         End Sub)
     End Sub
 
     ' =========================================================
@@ -2759,7 +2769,7 @@ Public Class Form1
     ' =========================================================
     Private Sub AplicarEstiloFluent()
         Panel1.Dock = DockStyle.Left
-        Panel1.BackColor = Drawing.Color.FromArgb(248, 250, 252)
+        Panel1.BackColor = Drawing.Color.FromArgb(11, 58, 107)
         Panel1.Padding = New Padding(12, 12, 8, 12)
 
         Button1.Text = "🏠 Inicio"
@@ -2777,16 +2787,16 @@ Public Class Form1
                 Dim btn As Button = CType(control, Button)
                 btn.FlatStyle = FlatStyle.Flat
                 btn.FlatAppearance.BorderSize = 0
-                btn.BackColor = Drawing.Color.FromArgb(248, 250, 252)
-                btn.ForeColor = Drawing.Color.FromArgb(71, 85, 105)
+                btn.BackColor = Drawing.Color.FromArgb(11, 58, 107)
+                btn.ForeColor = Drawing.Color.White
                 btn.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Regular)
                 btn.TextAlign = Drawing.ContentAlignment.MiddleLeft
                 btn.Padding = New Padding(14, 0, 0, 0)
                 btn.Height = 42
                 btn.Dock = DockStyle.Top
                 btn.Margin = New Padding(0, 2, 0, 2)
-                btn.FlatAppearance.MouseOverBackColor = Drawing.Color.FromArgb(241, 245, 249)
-                btn.FlatAppearance.MouseDownBackColor = Drawing.Color.FromArgb(226, 232, 240)
+                btn.FlatAppearance.MouseOverBackColor = Drawing.Color.FromArgb(11, 92, 171)
+                btn.FlatAppearance.MouseDownBackColor = Drawing.Color.FromArgb(9, 75, 140)
             End If
         Next
 

@@ -12,6 +12,10 @@ Public Module ConfigDB
             If Not Directory.Exists(carpetaPrincipal) Then
                 Directory.CreateDirectory(carpetaPrincipal)
             End If
+            ' Comprobar que se puede escribir en la carpeta
+            Dim prueba As String = Path.Combine(carpetaPrincipal, ".permiso_tmp")
+            File.WriteAllText(prueba, "ok")
+            File.Delete(prueba)
             Return carpetaPrincipal
         Catch
             Dim fallback As String = Path.Combine(

@@ -8,6 +8,17 @@ Public Class FormEntrada
     ' =========================================================
     Private Sub FormEntrada_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         UIHelpers.AplicarEstiloFluentAjustado(Me)
+        Armar(Me, {
+            Grupo("I. Datos del medicamento",
+                Campo("Código *", txtCodigo), Campo("Denominación genérica", txtGenerico),
+                Campo("Denominación distintiva", txtDistintivo), Campo("Presentación", txtPresentacion),
+                Campo("Clasificación AWaRe", txtAware), Campo("Lote *", txtLote),
+                Campo("Caducidad *", txtCaducidad), Campo("Existencia", txtExistencia)),
+            Grupo("II. Datos del proveedor",
+                Campo("Nombre del proveedor *", cmbProveedor), Campo("RFC *", txtRFC),
+                Campo("Dirección *", txtDireccion), Campo("Factura *", txtFactura)),
+            Grupo("III. Cantidad", Campo("Piezas surtidas *", txtSurtido))
+        }, {btnGuardar, btnNuevoProv})
 
         txtRFC.ReadOnly = True
         txtDireccion.ReadOnly = True
@@ -54,8 +65,8 @@ Public Class FormEntrada
                         If lector.Read() Then
                             txtRFC.Text = If(IsDBNull(lector("RFC")), "", lector("RFC").ToString())
                             txtDireccion.Text = If(IsDBNull(lector("Direccion")), "", lector("Direccion").ToString())
-                            txtRFC.ReadOnly = True
-                            txtDireccion.ReadOnly = True
+                            txtRFC.ReadOnly = txtRFC.Text.Trim() <> ""
+                            txtDireccion.ReadOnly = txtDireccion.Text.Trim() <> ""
                         Else
                             txtRFC.ReadOnly = False
                             txtDireccion.ReadOnly = False
@@ -101,72 +112,116 @@ Public Class FormEntrada
     ' =========================================================
     ' 3. GUARDADO (Transacción SQL segura)
     ' =========================================================
+    ' El botón existía pero había quedado sin función
+    Private Sub btnNuevoProv_Click(sender As Object, e As EventArgs) Handles btnNuevoProv.Click
+        cmbProveedor.Text = ""
+        txtRFC.Clear()
+        txtDireccion.Clear()
+        txtRFC.ReadOnly = False
+        txtDireccion.ReadOnly = False
+        cmbProveedor.Focus()
+    End Sub
+
     Private Sub btnGuardar_Click(sender As Object, e As EventArgs) Handles btnGuardar.Click
         Dim codigo As String = txtCodigo.Text.Trim()
         Dim proveedor As String = cmbProveedor.Text.Trim().ToUpper()
-
         If codigo = "" OrElse proveedor = "" Then
             MessageBox.Show("Código y Proveedor son obligatorios.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
             Return
         End If
 
-        Dim stockAnt As Double = 0
-        If Not String.IsNullOrWhiteSpace(txtExistencia.Text) AndAlso
-           Not Double.TryParse(txtExistencia.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, stockAnt) Then
-            MessageBox.Show("La existencia actual no tiene un formato numérico válido.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
+        If Not Completos(Campo("Denominación genérica", txtGenerico), Campo("Lote", txtLote),
+                         Campo("Caducidad", txtCaducidad), Campo("Factura", txtFactura),
+                         Campo("RFC", txtRFC), Campo("Dirección", txtDireccion)) Then Return
 
-        Dim cantSur As Double = 0
-        If Not Double.TryParse(txtSurtido.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, cantSur) OrElse cantSur <= 0 Then
-            MessageBox.Show("Ingresa una cantidad surtida válida mayor a 0.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+        Dim cant As Double = 0
+        If Not Double.TryParse(txtSurtido.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, cant) OrElse cant <= 0 Then
+            MessageBox.Show("Ingresa una cantidad válida mayor a 0.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
             txtSurtido.Focus()
             Return
         End If
 
-        Dim saldoFinal As Double = stockAnt + cantSur
+        Try
+            Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
+                conexion.Open()
+                ' Si algo falla antes del Commit, no se guarda nada
+                Using transaccion As SQLiteTransaction = conexion.BeginTransaction()
+                    Dim gen As String = txtGenerico.Text.Trim()
+                    Dim dis As String = txtDistintivo.Text.Trim()
+                    Dim pres As String = txtPresentacion.Text.Trim()
+                    Dim aware As String = txtAware.Text.Trim()
+                    Dim stockAnt As Double = 0
+                    Dim existe As Boolean = False
 
-        Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
-            conexion.Open()
-            Using transaccion As SQLiteTransaction = conexion.BeginTransaction()
-                Try
-                    ' 1. Guardar/Actualizar Proveedor
+                    ' Leer el producto y su existencia real dentro de la transacción
+                    Using cmd As New SQLiteCommand("SELECT * FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
+                        cmd.Parameters.AddWithValue("@cod", codigo)
+                        Using lector As SQLiteDataReader = cmd.ExecuteReader()
+                            If lector.Read() Then
+                                existe = True
+                                gen = lector("Generico").ToString()
+                                dis = lector("Distintivo").ToString()
+                                pres = lector("Presentacion").ToString()
+                                aware = lector("AWARE").ToString()
+                                If Not IsDBNull(lector("ExistenciaActual")) Then stockAnt = Convert.ToDouble(lector("ExistenciaActual"))
+                            End If
+                        End Using
+                    End Using
+
+                    Dim saldo As Double = stockAnt + cant
+
                     Using cmdProv As New SQLiteCommand(
-                        "INSERT OR IGNORE INTO Proveedores (Proveedor, RFC, Direccion) VALUES (@prov, @rfc, @dir)",
-                        conexion, transaccion)
+                        "INSERT INTO Proveedores (Proveedor, RFC, Direccion) VALUES (@prov, @rfc, @dir) ON CONFLICT(Proveedor) DO UPDATE SET RFC = @rfc, Direccion = @dir", conexion, transaccion)
                         cmdProv.Parameters.AddWithValue("@prov", proveedor)
                         cmdProv.Parameters.AddWithValue("@rfc", txtRFC.Text.Trim().ToUpper())
                         cmdProv.Parameters.AddWithValue("@dir", txtDireccion.Text.Trim().ToUpper())
                         cmdProv.ExecuteNonQuery()
                     End Using
 
-                    ' 2. Actualizar Inventario (Upsert)
                     Using cmdInv As New SQLiteCommand(
                         "INSERT INTO Inventario (Codigo, Generico, Distintivo, Presentacion, AWARE, ExistenciaActual) " &
-                        "VALUES (@codigo, @gen, @dis, @pres, @aware, @saldo) " &
-                        "ON CONFLICT(Codigo) DO UPDATE SET ExistenciaActual = @saldo",
-                        conexion, transaccion)
-                        cmdInv.Parameters.AddWithValue("@codigo", codigo)
-                        cmdInv.Parameters.AddWithValue("@gen", txtGenerico.Text.Trim())
-                        cmdInv.Parameters.AddWithValue("@dis", txtDistintivo.Text.Trim())
-                        cmdInv.Parameters.AddWithValue("@pres", txtPresentacion.Text.Trim())
-                        cmdInv.Parameters.AddWithValue("@aware", txtAware.Text.Trim())
-                        cmdInv.Parameters.AddWithValue("@saldo", saldoFinal)
+                        "VALUES (@cod, @gen, @dis, @pres, @aw, @saldo) " &
+                        "ON CONFLICT(Codigo) DO UPDATE SET ExistenciaActual = @saldo", conexion, transaccion)
+                        cmdInv.Parameters.AddWithValue("@cod", codigo)
+                        cmdInv.Parameters.AddWithValue("@gen", gen)
+                        cmdInv.Parameters.AddWithValue("@dis", dis)
+                        cmdInv.Parameters.AddWithValue("@pres", pres)
+                        cmdInv.Parameters.AddWithValue("@aw", aware)
+                        cmdInv.Parameters.AddWithValue("@saldo", saldo)
                         cmdInv.ExecuteNonQuery()
                     End Using
 
+                    Using cmdMov As New SQLiteCommand(
+                        "INSERT INTO Entradas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Factura, Proveedor, RFC, Direccion) " &
+                        "VALUES (@fecha, @cod, @gen, @dis, @pres, @aw, @lote, @cad, @ext, @sur, @saldo, @fac, @prov, @rfc, @dir)", conexion, transaccion)
+                        cmdMov.Parameters.AddWithValue("@fecha", DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
+                        cmdMov.Parameters.AddWithValue("@cod", codigo)
+                        cmdMov.Parameters.AddWithValue("@gen", gen)
+                        cmdMov.Parameters.AddWithValue("@dis", dis)
+                        cmdMov.Parameters.AddWithValue("@pres", pres)
+                        cmdMov.Parameters.AddWithValue("@aw", aware)
+                        cmdMov.Parameters.AddWithValue("@lote", txtLote.Text.Trim())
+                        cmdMov.Parameters.AddWithValue("@cad", txtCaducidad.Text.Trim())
+                        cmdMov.Parameters.AddWithValue("@ext", stockAnt)
+                        cmdMov.Parameters.AddWithValue("@sur", cant)
+                        cmdMov.Parameters.AddWithValue("@saldo", saldo)
+                        cmdMov.Parameters.AddWithValue("@fac", txtFactura.Text.Trim())
+                        cmdMov.Parameters.AddWithValue("@prov", proveedor)
+                        cmdMov.Parameters.AddWithValue("@rfc", txtRFC.Text.Trim().ToUpper())
+                        cmdMov.Parameters.AddWithValue("@dir", txtDireccion.Text.Trim().ToUpper())
+                        cmdMov.ExecuteNonQuery()
+                    End Using
+
                     transaccion.Commit()
-                    MessageBox.Show($"Entrada registrada correctamente. Nuevo saldo: {saldoFinal}",
-                                    "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
-                    txtExistencia.Text = saldoFinal.ToString()
+                    MessageBox.Show($"Entrada registrada. Nuevo saldo: {saldo}", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    txtExistencia.Text = saldo.ToString()
                     txtSurtido.Clear()
                     txtCodigo.Focus()
-                Catch ex As Exception
-                    transaccion.Rollback()
-                    MessageBox.Show("Error al guardar la entrada:" & vbCrLf & ex.Message,
-                                    "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                End Try
+                End Using
             End Using
-        End Using
+        Catch ex As Exception
+            MessageBox.Show("No se guardó el movimiento:" & vbCrLf & ex.Message,
+                            "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
     End Sub
 End Class
