@@ -86,7 +86,7 @@ Public Class FormUsuarios
         btnGuardar.FlatAppearance.BorderSize = 0
         btnGuardar.Cursor = Cursors.Hand
 
-        btnNuevo.Text = "➕ Nuevo / Limpiar"
+        btnNuevo.Text = "Nuevo"
         btnNuevo.Location = New Point(15, 312)
         btnNuevo.Size = New Size(120, 32)
         btnNuevo.BackColor = Drawing.Color.FromArgb(226, 232, 240)
@@ -241,7 +241,7 @@ Public Class FormUsuarios
                         cmd.Parameters.AddWithValue("@r", rol)
                         cmd.ExecuteNonQuery()
                     End Using
-                    MessageBox.Show("Usuario creado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Aspecto.Aviso(Me, "Usuario creado correctamente.")
                 Else
                     If pass <> "" Then
                         Dim sqlUpdateConPass As String = "UPDATE Usuarios SET Usuario = @u, Password = @p, Nombre = @n, Rol = @r WHERE Id = @id"
@@ -263,7 +263,7 @@ Public Class FormUsuarios
                             cmd.ExecuteNonQuery()
                         End Using
                     End If
-                    MessageBox.Show("Usuario actualizado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Aspecto.Aviso(Me, "Usuario actualizado correctamente.")
                 End If
             End Using
 
@@ -301,7 +301,7 @@ Public Class FormUsuarios
                 End Using
             End Using
 
-            MessageBox.Show("Usuario eliminado correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            Aspecto.Aviso(Me, "Usuario eliminado correctamente.")
             LimpiarFormulario()
             CargarListaUsuarios()
         Catch ex As Exception

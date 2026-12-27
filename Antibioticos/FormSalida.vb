@@ -18,8 +18,8 @@ Public Class FormSalida
                 Campo("Código postal", txtCP), Campo("País", txtPais))
         medico.Name = "grpMedico"
         Armar(Me, {
-            Grupo("II. Tipo de movimiento", Campo("Movimiento *", cmbMovimiento)),
-            Grupo("I. Datos del medicamento",
+            Grupo("I. Tipo de movimiento", Campo("Movimiento *", cmbMovimiento)),
+            Grupo("II. Datos del medicamento",
                 Campo("Código *", txtCodigo), Campo("Denominación genérica", txtGenerico),
                 Campo("Denominación distintiva", txtDistintivo), Campo("Presentación", txtPresentacion),
                 Campo("Clasificación AWaRe", txtAware), Campo("Lote *", txtLote),
@@ -266,7 +266,7 @@ Public Class FormSalida
                     End Using
 
                     transaccion.Commit()
-                    MessageBox.Show($"Salida registrada. Saldo restante: {saldo}", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Aspecto.Aviso(Me, $"Salida registrada. Saldo restante: {saldo}")
                     txtExistencia.Text = saldo.ToString()
                     txtSurtido.Clear()
                     txtCodigo.Focus()

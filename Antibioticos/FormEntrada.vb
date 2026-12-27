@@ -213,7 +213,7 @@ Public Class FormEntrada
                     End Using
 
                     transaccion.Commit()
-                    MessageBox.Show($"Entrada registrada. Nuevo saldo: {saldo}", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                    Aspecto.Aviso(Me, $"Entrada registrada. Nuevo saldo: {saldo}")
                     txtExistencia.Text = saldo.ToString()
                     txtSurtido.Clear()
                     txtCodigo.Focus()

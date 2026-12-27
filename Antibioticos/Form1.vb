@@ -85,6 +85,8 @@ Public Class Form1
 
     ' Controles de Reportes Oficiales (Entradas / Salidas / Kardex Combinado)
     Private cmbModuloRep As New ComboBox()
+    Private periodoRep As New SelectorPeriodo()
+    Private periodoAware As New SelectorPeriodo()
     Private cmbMesRep As New ComboBox()
     Private txtAnioRep As New TextBox()
     Private WithEvents btnGenerarRep As New Button()
@@ -134,6 +136,8 @@ Public Class Form1
     Private Sub Form1_Load(sender As Object, e As EventArgs) Handles MyBase.Load
 
         Aspecto.Activar()
+        Me.Text = "Gestión de Antimicrobianos"
+        AcercaDe.AgregarPie(Panel1)
 
         ' Una sola ruta y una sola inicialización de la base (ver ConfigBD.vb)
         carpetaDatos = ConfigDB.RutaCarpetaApp
@@ -260,20 +264,7 @@ Public Class Form1
                                       End If
                                   End Using
 
-                                  Dim sf As New StringFormat With {
-                                      .Alignment = If(btn.TextAlign = ContentAlignment.MiddleLeft, StringAlignment.Near, StringAlignment.Center),
-                                      .LineAlignment = StringAlignment.Center
-                                  }
-
-                                  Dim textRect As Rectangle = btn.ClientRectangle
-                                  If btn.TextAlign = ContentAlignment.MiddleLeft Then
-                                      textRect.X += btn.Padding.Left
-                                      textRect.Width -= btn.Padding.Left
-                                  End If
-
-                                  Using brushTxt As New SolidBrush(colorTexto)
-                                      g.DrawString(btn.Text, btn.Font, brushTxt, textRect, sf)
-                                  End Using
+                                  Aspecto.DibujarContenido(g, btn, colorTexto)
                               End Sub
     End Sub
 
@@ -386,6 +377,8 @@ Public Class Form1
         nuevoControl.Visible = True
         nuevoControl.BringToFront()
         controlActualVisible = nuevoControl
+        pnlContenedorVistas.PerformLayout()
+        CentrarPanelInicio()
         picFadeOverlay.BringToFront()
 
         Dim inicioY As Integer = pnlIndicadorMenu.Top
@@ -459,6 +452,7 @@ Public Class Form1
         Next
 
         CambiarVistaConFade(controlVista, forzarInmediato, cargar)
+        Panel1.Invalidate(True)   ' quita resaltados que quedaban pegados en el menú
     End Sub
 
 
@@ -517,6 +511,7 @@ Public Class Form1
         panelCentroInicio.BackColor = Drawing.Color.White
         panelInicio.Controls.Add(panelCentroInicio)
         HabilitarDobleBuffer(panelCentroInicio)
+        AddHandler panelInicio.SizeChanged, Sub(s, e) CentrarPanelInicio()
 
         picLogoInicio.Size = New Size(420, 240)
         picLogoInicio.Location = New Point((panelCentroInicio.Width - picLogoInicio.Width) \ 2, 10)
@@ -753,7 +748,7 @@ Public Class Form1
         lblDirInicio.Text = If(txtDireccion.Text.Trim() <> "", txtDireccion.Text.Trim(), "Dirección no registrada")
         lblRespInicio.Text = If(txtResponsable.Text.Trim() <> "", "Responsable Sanitario: " & txtResponsable.Text.Trim(), "Responsable Sanitario: Pendiente de registrar")
 
-        MessageBox.Show("Configuración guardada exitosamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information)
+        Aspecto.Aviso(Me, "Configuración guardada exitosamente.")
     End Sub
 
     Private Sub btnGestionUsuarios_Click(sender As Object, e As EventArgs) Handles btnGestionUsuarios.Click
@@ -1104,6 +1099,7 @@ Public Class Form1
         If DataGridView1.Columns.Count = 0 Then Return
         DataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None
         DataGridView1.ScrollBars = ScrollBars.Both
+        DataGridView1.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
         DataGridView1.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells)
 
         Dim visibles = DataGridView1.Columns.Cast(Of DataGridViewColumn)().Where(Function(c) c.Visible).ToList()
@@ -1282,20 +1278,10 @@ Public Class Form1
         }
         RedondearPanelBorde(pnlFiltros, 12, Drawing.Color.FromArgb(226, 232, 240), 1.0F)
 
-        Dim lblMes As New Label With {.Text = "Mes:", .Location = New Point(15, 17), .AutoSize = True, .Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)}
-        cmbMesAware.Items.Clear()
-        cmbMesAware.Items.AddRange(New String() {"TODOS", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"})
-        cmbMesAware.SelectedIndex = 0
-        cmbMesAware.Location = New Point(60, 14)
-        cmbMesAware.Size = New Size(90, 28)
-        cmbMesAware.Font = New Drawing.Font("Segoe UI", 10.0F)
-        cmbMesAware.DropDownStyle = ComboBoxStyle.DropDownList
-
-        Dim lblAnio As New Label With {.Text = "Año:", .Location = New Point(170, 17), .AutoSize = True, .Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)}
-        txtAnioAware.Location = New Point(215, 14)
-        txtAnioAware.Size = New Size(80, 28)
-        txtAnioAware.Font = New Drawing.Font("Segoe UI", 10.0F)
-        txtAnioAware.Text = DateTime.Now.Year.ToString()
+        periodoAware.Location = New Point(15, 10)
+        periodoAware.Size = New Size(290, 35)
+        EstilizarBotonSuave(periodoAware, 10, Drawing.Color.FromArgb(241, 245, 249), Drawing.Color.FromArgb(226, 232, 240), Drawing.Color.FromArgb(15, 23, 42), Drawing.Color.FromArgb(203, 213, 225))
+        AddHandler periodoAware.Cambiado, Sub(s, e) CargarReporteAware()
 
         btnFiltrarAware.Text = "🔍 Actualizar Datos"
         btnFiltrarAware.Location = New Point(320, 10)
@@ -1309,7 +1295,7 @@ Public Class Form1
         btnImprimirAware.Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Bold)
         EstilizarBotonSuave(btnImprimirAware, 10, ColorExito, ColorExitoHover, Drawing.Color.White)
 
-        pnlFiltros.Controls.AddRange(New Control() {lblMes, cmbMesAware, lblAnio, txtAnioAware, btnFiltrarAware, btnImprimirAware})
+        pnlFiltros.Controls.AddRange(New Control() {periodoAware, btnFiltrarAware, btnImprimirAware})
 
         pnlKpisContainer.Dock = DockStyle.Fill
         pnlKpisContainer.Margin = New Padding(0, 0, 0, 8)
@@ -1432,18 +1418,6 @@ Public Class Form1
     End Sub
 
     Private Sub CargarReporteAware()
-        Dim anio As String = txtAnioAware.Text.Trim()
-        If anio = "" Then
-            anio = DateTime.Now.Year.ToString()
-        End If
-
-        Dim filtroFecha As String = ""
-        If cmbMesAware.Text = "TODOS" OrElse cmbMesAware.Text = "" Then
-            filtroFecha = "%/" & anio & "%"
-        Else
-            filtroFecha = "%/" & cmbMesAware.Text & "/" & anio & "%"
-        End If
-
         cantAcceso = 0
         cantVigilancia = 0
         cantReserva = 0
@@ -1462,10 +1436,9 @@ Public Class Form1
             conexion.Open()
 
             Dim query As String = "SELECT UPPER(TRIM(IFNULL(AWARE, 'NO ASIGNADO'))) AS CatAware, Generico, Distintivo, Presentacion, SUM(Surtido) AS Cantidad " &
-                                  "FROM Salidas WHERE Fecha LIKE @filtro GROUP BY CatAware, Generico, Distintivo, Presentacion ORDER BY CatAware, Cantidad DESC"
+                                  "FROM Salidas WHERE " & periodoAware.Condicion("Fecha") & " GROUP BY CatAware, Generico, Distintivo, Presentacion ORDER BY CatAware, Cantidad DESC"
 
             Using cmd As New SQLiteCommand(query, conexion)
-                cmd.Parameters.AddWithValue("@filtro", filtroFecha)
                 Using lector As SQLiteDataReader = cmd.ExecuteReader()
                     While lector.Read()
                         Dim cat As String = lector("CatAware").ToString().ToUpper()
@@ -1688,7 +1661,7 @@ Public Class Form1
         Dim nomFarmaciaReporte As String = If(txtNomFarmacia.Text.Trim() <> "", txtNomFarmacia.Text.Trim().ToUpper(), "NOMBRE DE LA FARMACIA")
         Dim dirFarmaciaReporte As String = If(txtDireccion.Text.Trim() <> "", txtDireccion.Text.Trim(), "Dirección no registrada")
         Dim respFarmaciaReporte As String = If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim(), "No asignado")
-        Dim periodoStr As String = If(cmbMesAware.Text = "TODOS", "Todo el Año " & txtAnioAware.Text, "Mes: " & cmbMesAware.Text & " / " & txtAnioAware.Text)
+        Dim periodoStr As String = periodoAware.Descripcion
 
         Using fTitulo As New Font("Segoe UI", 13.5F, FontStyle.Bold),
               fSub As New Font("Segoe UI", 9.0F, FontStyle.Regular),
@@ -1938,7 +1911,7 @@ Public Class Form1
         txtAnioRep.Text = DateTime.Now.Year.ToString()
 
         btnGenerarRep.Text = "🖨 Vista Previa e Imprimir"
-        btnGenerarRep.Location = New Point(35, 240)
+        btnGenerarRep.Location = New Point(35, 195)
         btnGenerarRep.Size = New Size(445, 48)
         btnGenerarRep.Font = New Drawing.Font("Segoe UI", 11.5F, Drawing.FontStyle.Bold)
         EstilizarBotonSuave(btnGenerarRep, 14, ColorPrimario, ColorPrimarioHover, Drawing.Color.White)
@@ -1946,20 +1919,20 @@ Public Class Form1
         panelReportes.Controls.Add(lblTitulo)
         panelReportes.Controls.Add(lblMod)
         panelReportes.Controls.Add(cmbModuloRep)
-        panelReportes.Controls.Add(lblMes)
-        panelReportes.Controls.Add(cmbMesRep)
-        panelReportes.Controls.Add(lblAnio)
-        panelReportes.Controls.Add(txtAnioRep)
+        periodoRep.Location = New Point(200, 126)
+        periodoRep.Size = New Size(280, 40)
+        EstilizarBotonSuave(periodoRep, 10, Drawing.Color.FromArgb(241, 245, 249), Drawing.Color.FromArgb(226, 232, 240), Drawing.Color.FromArgb(15, 23, 42), Drawing.Color.FromArgb(203, 213, 225))
+        panelReportes.Controls.Add(New Label With {.Text = "Periodo:", .Location = New Point(35, 135), .AutoSize = True, .Font = New Drawing.Font("Segoe UI", 11.0F)})
+        panelReportes.Controls.Add(periodoRep)
         panelReportes.Controls.Add(btnGenerarRep)
     End Sub
 
     Private Sub btnGenerarRep_Click(sender As Object, e As EventArgs) Handles btnGenerarRep.Click
-        If cmbModuloRep.Text = "" Or cmbMesRep.Text = "" Or txtAnioRep.Text = "" Then
+        If cmbModuloRep.Text = "" Then
             MessageBox.Show("Por favor completa todos los campos del filtro.", "Faltan datos", MessageBoxButtons.OK, MessageBoxIcon.Exclamation)
             Return
         End If
 
-        Dim filtroFecha As String = "%/" & cmbMesRep.Text & "/" & txtAnioRep.Text & "%"
         dtImprimir.Clear()
 
         Using conexion As New SQLiteConnection(cadenaConexion)
@@ -1967,11 +1940,11 @@ Public Class Form1
             Dim consulta As String = ""
 
             If cmbModuloRep.Text.Contains("Kardex") Then
-                consulta = "SELECT 'ENTRADA' AS TipoMov, E.Id, E.Fecha, E.Codigo, E.Generico, E.Distintivo, E.Presentacion, E.AWARE, E.Lote, E.Caducidad, E.Existencia, E.Surtido, E.Saldo, " &
+                consulta = "SELECT * FROM (SELECT 'ENTRADA' AS TipoMov, E.Id, E.Fecha, E.Codigo, E.Generico, E.Distintivo, E.Presentacion, E.AWARE, E.Lote, E.Caducidad, E.Existencia, E.Surtido, E.Saldo, " &
                            "IFNULL(E.Factura, '') AS RefDoc, IFNULL(E.Proveedor, '') AS NomTercero, " &
                            "COALESCE(NULLIF(TRIM(P.RFC), ''), NULLIF(TRIM(E.RFC), ''), '') AS RFCTercero, " &
                            "COALESCE(NULLIF(TRIM(P.Direccion), ''), NULLIF(TRIM(E.Direccion), ''), '') AS DirTercero " &
-                           "FROM Entradas E LEFT JOIN Proveedores P ON TRIM(E.Proveedor) = TRIM(P.Proveedor) WHERE E.Fecha LIKE @filtro " &
+                           "FROM Entradas E LEFT JOIN Proveedores P ON TRIM(E.Proveedor) = TRIM(P.Proveedor) WHERE " & periodoRep.Condicion("E.Fecha") & " " &
                            "UNION ALL " &
                            "SELECT 'SALIDA' AS TipoMov, S.Id, S.Fecha, S.Codigo, S.Generico, S.Distintivo, S.Presentacion, S.AWARE, S.Lote, S.Caducidad, S.Existencia, S.Surtido, S.Saldo, " &
                            "(COALESCE(NULLIF(TRIM(S.Movimiento), ''), 'RECETA') || CASE WHEN COALESCE(TRIM(S.Folio), '') <> '' THEN ' — Folio: ' || TRIM(S.Folio) ELSE '' END) AS RefDoc, " &
@@ -1980,21 +1953,20 @@ Public Class Form1
                            "COALESCE(NULLIF(TRIM(COALESCE(TRIM(M.Calle), '') || CASE WHEN COALESCE(TRIM(M.NoExt), '') <> '' THEN ' ' || TRIM(M.NoExt) ELSE '' END || " &
                            "CASE WHEN COALESCE(TRIM(M.Colonia), '') <> '' THEN ', ' || TRIM(M.Colonia) ELSE '' END || " &
                            "CASE WHEN COALESCE(TRIM(M.Ciudad), '') <> '' THEN ', ' || TRIM(M.Ciudad) ELSE '' END), ''), NULLIF(TRIM(S.Direccion), ''), '') AS DirTercero " &
-                           "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) WHERE S.Fecha LIKE @filtro " &
-                           "ORDER BY Codigo ASC, Fecha ASC, TipoMov ASC"
+                           "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) WHERE " & periodoRep.Condicion("S.Fecha") & " " &
+                           ") ORDER BY Codigo ASC, substr(Fecha,7,4) || substr(Fecha,4,2) || substr(Fecha,1,2) || substr(Fecha,11) ASC, TipoMov ASC"
             ElseIf cmbModuloRep.Text = "Salidas" Then
                 consulta = "SELECT S.*, M.NombreMed, M.Calle, M.NoInt, M.NoExt, M.Colonia, M.Ciudad, M.Estado, M.CP, M.Pais, M.Tel AS TelMed " &
                            "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) " &
-                           "WHERE S.Fecha LIKE @filtro ORDER BY Codigo ASC, Fecha ASC"
+                           "WHERE " & periodoRep.Condicion("S.Fecha") & " ORDER BY Codigo ASC, substr(Fecha,7,4) || substr(Fecha,4,2) || substr(Fecha,1,2) || substr(Fecha,11) ASC"
             Else
                 consulta = "SELECT E.*, COALESCE(NULLIF(TRIM(P.RFC), ''), NULLIF(TRIM(E.RFC), ''), '') AS RFCProv, " &
                            "COALESCE(NULLIF(TRIM(P.Direccion), ''), NULLIF(TRIM(E.Direccion), ''), '') AS DirProv " &
                            "FROM Entradas E LEFT JOIN Proveedores P ON TRIM(E.Proveedor) = TRIM(P.Proveedor) " &
-                           "WHERE E.Fecha LIKE @filtro ORDER BY Codigo ASC, Fecha ASC"
+                           "WHERE " & periodoRep.Condicion("E.Fecha") & " ORDER BY Codigo ASC, substr(Fecha,7,4) || substr(Fecha,4,2) || substr(Fecha,1,2) || substr(Fecha,11) ASC"
             End If
 
             Using comando As New SQLiteCommand(consulta, conexion)
-                comando.Parameters.AddWithValue("@filtro", filtroFecha)
                 Using adaptador As New SQLiteDataAdapter(comando)
                     adaptador.Fill(dtImprimir)
                 End Using
@@ -2049,14 +2021,14 @@ Public Class Form1
               sfGrupo As New StringFormat With {.Alignment = StringAlignment.Near, .LineAlignment = StringAlignment.Center},
               sfAware As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center}
 
-        Dim margenIzq As Integer = 35
-        Dim margenDer As Integer = e.PageBounds.Width - 35
+        Dim margenIzq As Integer = 25
+        Dim margenDer As Integer = e.PageBounds.Width - 25
         Dim anchoTotal As Integer = margenDer - margenIzq
-        Dim Y As Integer = 35
+        Dim Y As Integer = 25
 
         Dim xHeader As Integer = margenIzq
         If picLogoConfig.Image IsNot Nothing Then
-            Dim rectLogo As Rectangle = CalcularRectanguloProporcional(picLogoConfig.Image, margenIzq, Y, 110, 75)
+            Dim rectLogo As Rectangle = CalcularRectanguloProporcional(picLogoConfig.Image, margenIzq, Y, 80, 46)
             g.DrawImage(picLogoConfig.Image, rectLogo)
             xHeader = margenIzq + rectLogo.Width + 15
         End If
@@ -2066,23 +2038,23 @@ Public Class Form1
         Dim respFarmaciaReporte As String = If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim(), "No asignado")
 
         g.DrawString(nomFarmaciaReporte, fuenteTitulo, brochaAzul, xHeader, Y)
-        g.DrawString(dirFarmaciaReporte, fuenteSub, brochaNegra, xHeader, Y + 18)
-        g.DrawString("Responsable Sanitario: " & respFarmaciaReporte, fuenteSubBold, brochaNegra, xHeader, Y + 32)
+        g.DrawString(dirFarmaciaReporte, fuenteSub, brochaNegra, xHeader, Y + 19)
+        g.DrawString("Responsable Sanitario: " & respFarmaciaReporte, fuenteSubBold, brochaNegra, margenDer - g.MeasureString("Responsable Sanitario: " & respFarmaciaReporte, fuenteSubBold).Width, Y + 2)
 
         Dim tituloBitacora As String = "BITÁCORA OFICIAL DE CONTROL DE GRUPO IV - ANTIMICROBIANOS"
-        g.DrawString(tituloBitacora, fuenteSubBold, brochaNegra, xHeader, Y + 48)
+        g.DrawString(tituloBitacora, fuenteSubBold, brochaNegra, xHeader, Y + 33)
 
-        Dim strPeriodo As String = "Periodo: Mes " & cmbMesRep.Text & " del Año " & txtAnioRep.Text & "  |  Emisión: " & DateTime.Now.ToString("dd/MM/yyyy HH:mm") & "  |  Pág. " & numPaginaReporte.ToString()
-        g.DrawString(strPeriodo, fuenteSub, Brushes.DimGray, xHeader, Y + 62)
+        Dim strPeriodo As String = "Periodo: " & periodoRep.Descripcion & "  |  Emisión: " & DateTime.Now.ToString("dd/MM/yyyy HH:mm") & "  |  Pág. " & numPaginaReporte.ToString()
+        g.DrawString(strPeriodo, fuenteSub, Brushes.DimGray, margenDer - g.MeasureString(strPeriodo, fuenteSub).Width, Y + 33)
 
-        Y += 80
+        Y += 50
         g.DrawLine(penPrimario, margenIzq, Y, margenDer, Y)
         Y += 4
 
-        Dim wFecha As Integer = CInt(anchoTotal * 0.1)
+        Dim wFecha As Integer = CInt(anchoTotal * 0.09)
         Dim wLoteCad As Integer = CInt(anchoTotal * 0.16)
         Dim wStock As Integer = CInt(anchoTotal * 0.16)
-        Dim wMovFac As Integer = CInt(anchoTotal * 0.2)
+        Dim wMovFac As Integer = CInt(anchoTotal * 0.18)
         Dim wTercero As Integer = anchoTotal - (wFecha + wLoteCad + wStock + wMovFac)
 
         Dim xFecha As Integer = margenIzq
@@ -2091,7 +2063,7 @@ Public Class Form1
         Dim xMovFac As Integer = xStock + wStock
         Dim xTercero As Integer = xMovFac + wMovFac
 
-        Dim altoHeader As Integer = 18
+        Dim altoHeader As Integer = 15
         g.FillRectangle(brushHeaderBg, margenIzq, Y, anchoTotal, altoHeader)
         g.DrawRectangle(penHeaderBorder, margenIzq, Y, anchoTotal, altoHeader)
 
@@ -2129,11 +2101,11 @@ Public Class Form1
                     tituloGrupo &= " (Continuación)"
                 End If
 
-                Dim espacioBlanco As Integer = If(esPrimerRegistroPagina, 0, 6)
-                Dim altoGrupo As Integer = 16
+                Dim espacioBlanco As Integer = If(esPrimerRegistroPagina, 0, 2)
+                Dim altoGrupo As Integer = 14
                 Dim anchoBadge As Integer = 70
 
-                If Y + espacioBlanco + altoGrupo + 18 > e.PageBounds.Height - 75 Then
+                If Y + espacioBlanco + altoGrupo + 26 > e.PageBounds.Height - 45 Then
                     e.HasMorePages = True
                     Exit While
                 End If
@@ -2188,11 +2160,11 @@ Public Class Form1
             Dim partesF As String() = fechaRaw.Split(" "c)
             Dim fechaSolo As String = partesF(0)
             Dim horaSolo As String = If(partesF.Length > 1, partesF(1) & If(partesF.Length > 2, " " & partesF(2), ""), "")
-            Dim fechaCelda As String = fechaSolo & If(horaSolo <> "", vbCrLf & horaSolo, "")
+            Dim fechaCelda As String = (fechaSolo & " " & horaSolo).Trim()
 
             Dim loteVal As String = fila("Lote").ToString().Trim()
             Dim cadVal As String = fila("Caducidad").ToString().Trim()
-            Dim loteCadStr As String = "Lote: " & loteVal & vbCrLf & "Cad: " & cadVal
+            Dim loteCadStr As String = "Lote: " & loteVal & " · Cad: " & cadVal
 
             Dim exisVal As Double = If(fila.Table.Columns.Contains("Existencia") AndAlso Not IsDBNull(fila("Existencia")), Convert.ToDouble(fila("Existencia")), 0)
             Dim surtVal As Double = If(fila.Table.Columns.Contains("Surtido") AndAlso Not IsDBNull(fila("Surtido")), Convert.ToDouble(fila("Surtido")), 0)
@@ -2205,8 +2177,8 @@ Public Class Form1
                 esSalida = (cmbModuloRep.Text = "Salidas")
             End If
 
-            Dim stockStr As String = "Existencia: " & exisVal.ToString("N0") & vbCrLf &
-                                     If(esSalida, "Surtido: -", "Entrada: +") & surtVal.ToString("N0") & vbCrLf &
+            Dim stockStr As String = "Exist: " & exisVal.ToString("N0") & " · " &
+                                     If(esSalida, "Surtido: -", "Entrada: +") & surtVal.ToString("N0") & " · " &
                                      "Saldo: " & saldoVal.ToString("N0")
 
             Dim movFacStr As String = ""
@@ -2215,23 +2187,23 @@ Public Class Form1
             If cmbModuloRep.Text.Contains("Kardex") Then
                 Dim tipo As String = fila("TipoMov").ToString()
                 Dim ref As String = fila("RefDoc").ToString().Trim()
-                movFacStr = If(esSalida, tipo & vbCrLf & ref, tipo & vbCrLf & "Factura: " & ref)
+                movFacStr = If(esSalida, tipo & " · " & ref, tipo & " · Factura: " & ref)
 
                 Dim nom As String = fila("NomTercero").ToString().Trim()
                 Dim rfcCed As String = fila("RFCTercero").ToString().Trim()
                 Dim dirT As String = fila("DirTercero").ToString().Trim()
-                terceroStr = nom & If(rfcCed <> "", " (" & rfcCed & ")", "") & vbCrLf & If(dirT <> "", dirT, "S/D")
+                terceroStr = nom & If(rfcCed <> "", " (" & rfcCed & ")", "") & " · " & If(dirT <> "", dirT, "S/D")
             ElseIf cmbModuloRep.Text = "Entradas" Then
-                movFacStr = "ENTRADA" & vbCrLf & "Factura: " & fila("Factura").ToString().Trim()
+                movFacStr = "ENTRADA · Factura: " & fila("Factura").ToString().Trim()
 
                 Dim prov As String = fila("Proveedor").ToString().Trim()
                 Dim rfc As String = If(fila.Table.Columns.Contains("RFCProv") AndAlso fila("RFCProv").ToString().Trim() <> "", fila("RFCProv").ToString().Trim(), If(fila.Table.Columns.Contains("RFC"), fila("RFC").ToString().Trim(), ""))
                 Dim dirProv As String = If(fila.Table.Columns.Contains("DirProv") AndAlso fila("DirProv").ToString().Trim() <> "", fila("DirProv").ToString().Trim(), If(fila.Table.Columns.Contains("Direccion"), fila("Direccion").ToString().Trim(), ""))
-                terceroStr = prov & If(rfc <> "", " (RFC: " & rfc & ")", "") & vbCrLf & dirProv
+                terceroStr = prov & If(rfc <> "", " (RFC: " & rfc & ")", "") & " · " & dirProv
             Else
                 Dim mov As String = If(fila.Table.Columns.Contains("Movimiento"), fila("Movimiento").ToString().Trim(), "SALIDA")
                 Dim fol As String = If(fila.Table.Columns.Contains("Folio"), fila("Folio").ToString().Trim(), "")
-                movFacStr = mov & vbCrLf & "Folio: " & fol
+                movFacStr = mov & " · Folio: " & fol
 
                 Dim nomMed As String = If(fila.Table.Columns.Contains("NombreMed") AndAlso fila("NombreMed").ToString().Trim() <> "", fila("NombreMed").ToString().Trim(), If(fila.Table.Columns.Contains("Nombre"), fila("Nombre").ToString().Trim(), ""))
                 Dim cedMed As String = If(fila.Table.Columns.Contains("Cedula"), fila("Cedula").ToString().Trim(), "")
@@ -2265,7 +2237,7 @@ Public Class Form1
                 lineasMed.Add(nomMed & If(cedMed <> "", " (Cédula: " & cedMed & ")", ""))
                 If dirCompleta <> "" Then lineasMed.Add(dirCompleta)
                 If telMed <> "" Then lineasMed.Add("Tel: " & telMed)
-                terceroStr = String.Join(vbCrLf, lineasMed)
+                terceroStr = String.Join(" · ", lineasMed)
             End If
 
             Dim sfFecha As SizeF = g.MeasureString(fechaCelda, fuenteTabla, wFecha - 4)
@@ -2276,9 +2248,9 @@ Public Class Form1
 
             Dim maxAlturaContenido As Single = Math.Max(sfFecha.Height, Math.Max(sfLote.Height, Math.Max(sfStock.Height, Math.Max(sfMov.Height, sfTercero.Height))))
 
-            Dim altoFila As Single = Math.Max(15.0F, maxAlturaContenido + 3.0F)
+            Dim altoFila As Single = Math.Max(13.0F, maxAlturaContenido + 1.0F)
 
-            If Y + altoFila > e.PageBounds.Height - 65 AndAlso indiceImpresion < dtImprimir.Rows.Count Then
+            If Y + altoFila > e.PageBounds.Height - 45 AndAlso indiceImpresion < dtImprimir.Rows.Count Then
                 e.HasMorePages = True
                 Exit While
             End If
@@ -2299,16 +2271,9 @@ Public Class Form1
             indiceImpresion += 1
         End While
 
-        Dim yFirma As Integer = e.PageBounds.Height - 55
-        Dim firmaTexto As String = "________________________________________________"
-        Dim respTexto As String = "Responsable Sanitario: " & If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim(), "No asignado")
-
-        Dim anchoFirma As Integer = CInt(g.MeasureString(firmaTexto, fuenteSub).Width)
+        Dim respTexto As String = "Firma: ______________________________   Responsable Sanitario: " & If(txtResponsable.Text.Trim() <> "", txtResponsable.Text.Trim(), "No asignado")
         Dim anchoResp As Integer = CInt(g.MeasureString(respTexto, fuenteSubBold).Width)
-        Dim centroX As Integer = e.PageBounds.Width \ 2
-
-        g.DrawString(firmaTexto, fuenteSub, brochaNegra, centroX - (anchoFirma \ 2), yFirma)
-        g.DrawString(respTexto, fuenteSubBold, brochaNegra, centroX - (anchoResp \ 2), yFirma + 16)
+        g.DrawString(respTexto, fuenteSubBold, brochaNegra, (e.PageBounds.Width - anchoResp) \ 2, e.PageBounds.Height - 38)
 
         If Not e.HasMorePages Then
             indiceImpresion = 0

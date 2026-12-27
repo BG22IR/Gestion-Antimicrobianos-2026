@@ -91,15 +91,66 @@ Public Module Aspecto
             End If
         End Using
 
-        Dim formato As TextFormatFlags = TextFormatFlags.VerticalCenter Or TextFormatFlags.WordBreak
-        Dim texto As Rectangle = b.ClientRectangle
-        If b.TextAlign = ContentAlignment.MiddleLeft Then
-            texto.X += b.Padding.Left
-            texto.Width -= b.Padding.Left
-        Else
-            formato = formato Or TextFormatFlags.HorizontalCenter
+        DibujarContenido(e.Graphics, b, b.ForeColor)
+    End Sub
+
+    Private ReadOnly fuenteIconos As New Font("Segoe MDL2 Assets", 11.0F)
+
+    Private Function Icono(texto As String) As String
+        Dim reglas = {("Inicio", &HE80F), ("Importa", &HE896), ("Exportar", &HE898), ("Registrar", &HE710),
+                      ("Entradas", &HE896), ("Salidas", &HE898), ("Médicos", &HE95E), ("Proveedores", &HE804),
+                      ("Inventario", &HE7B8), ("Configuración", &HE713), ("Reportes", &HE749), ("Imprimir", &HE749),
+                      ("AWaRe", &HE9D2), ("Usuarios", &HE716), ("Guardar", &HE74E), ("Restaurar", &HE72C),
+                      ("Respaldo", &HE8B7), ("Actualizar", &HE72C), ("Eliminar", &HE74D), ("Nuevo", &HE710),
+                      ("Activar", &HE73E), ("Copiar", &HE8C8), ("Pegar", &HE77F)}
+        If texto = "Informe AWaRe" Then Return ChrW(&HE749)
+        For Each regla In reglas
+            ' La primera regla que coincide gana
+            If texto.IndexOf(regla.Item1, StringComparison.OrdinalIgnoreCase) >= 0 Then Return ChrW(regla.Item2)
+        Next
+        Return ""
+    End Function
+
+    ' Quita los emojis (Windows los mostraba como cuadros) y dibuja icono + texto
+    Public Sub DibujarContenido(g As Graphics, b As Button, colorTexto As Color)
+        Dim inicio As Integer = 0
+        While inicio < b.Text.Length AndAlso Not Char.IsLetterOrDigit(b.Text(inicio))
+            inicio += 1
+        End While
+        Dim texto As String = b.Text.Substring(inicio)
+        Dim glifo As String = If(texto.StartsWith("Imprimir"), ChrW(&HE749).ToString(), Icono(texto))
+
+        Dim sinMargen As TextFormatFlags = TextFormatFlags.NoPadding Or TextFormatFlags.SingleLine
+        Dim anchoIcono As Integer = If(glifo = "", 0, b.LogicalToDeviceUnits(28))
+        Dim anchoTexto As Integer = TextRenderer.MeasureText(g, texto, b.Font, Size.Empty, sinMargen).Width
+        Dim x As Integer = If(b.TextAlign = ContentAlignment.MiddleLeft,
+                              b.Padding.Left,
+                              Math.Max(4, (b.Width - anchoIcono - anchoTexto) \ 2))
+
+        Dim formato As TextFormatFlags = sinMargen Or TextFormatFlags.VerticalCenter Or TextFormatFlags.EndEllipsis
+        If glifo <> "" Then
+            TextRenderer.DrawText(g, glifo, fuenteIconos, New Rectangle(x, 0, anchoIcono, b.Height), colorTexto, formato)
         End If
-        TextRenderer.DrawText(e.Graphics, b.Text, b.Font, texto, b.ForeColor, formato)
+        TextRenderer.DrawText(g, texto, b.Font, New Rectangle(x + anchoIcono, 0, Math.Max(1, b.Width - x - anchoIcono - 2), b.Height), colorTexto, formato)
+    End Sub
+
+    ' Aviso breve que desaparece solo (los errores siguen usando ventanas)
+    Public Sub Aviso(origen As Control, mensaje As String)
+        Dim ventana As Control = If(origen.TopLevelControl, origen)
+        Dim nota As New Label With {.Text = "✓  " & mensaje, .AutoSize = True, .Padding = New Padding(18, 12, 18, 12),
+                                    .BackColor = Color.FromArgb(6, 95, 70), .ForeColor = Color.White,
+                                    .Font = New Font("Segoe UI", 11.0F, FontStyle.Bold)}
+        ventana.Controls.Add(nota)
+        nota.Location = New Point((ventana.ClientSize.Width - nota.PreferredWidth) \ 2,
+                                  ventana.ClientSize.Height - nota.PreferredHeight - 90)
+        nota.BringToFront()
+        Dim espera As New Timer With {.Interval = 3000}
+        AddHandler espera.Tick, Sub(s, e)
+                                    espera.Stop()
+                                    espera.Dispose()
+                                    nota.Dispose()
+                                End Sub
+        espera.Start()
     End Sub
 
     Private Sub PintarCaja(sender As Object, e As PaintEventArgs)

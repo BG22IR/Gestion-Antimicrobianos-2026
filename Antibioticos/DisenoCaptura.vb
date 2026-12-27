@@ -48,7 +48,7 @@ Public Module DisenoCaptura
 
         ' Los botones quedan siempre visibles en la parte de abajo
         Dim barra As New FlowLayoutPanel With {.Dock = DockStyle.Bottom, .AutoSize = True,
-                                               .FlowDirection = FlowDirection.RightToLeft, .Padding = New Padding(10)}
+                                               .FlowDirection = FlowDirection.RightToLeft, .Padding = New Padding(10), .BackColor = Color.White}
         For Each b In botones
             b.Dock = DockStyle.None
             b.Anchor = AnchorStyles.None

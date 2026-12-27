@@ -14,13 +14,13 @@ Public Module Navegacion
         pagina = New Panel With {.BackColor = Color.FromArgb(244, 246, 249),
                                  .Bounds = New Rectangle(destino.ClientSize.Width, 0, destino.ClientSize.Width, destino.ClientSize.Height)}
         Dim barra As New Panel With {.Dock = DockStyle.Top, .Height = 60, .BackColor = Color.White}
-        Dim btnVolver As New Button With {.Text = "← Regresar", .Dock = DockStyle.Left, .Width = 140}
+        Dim btnVolver As New Button With {.Text = "← Regresar", .Location = New Point(12, 12), .Size = New Size(120, 36)}
         ' BeginInvoke: primero termina el clic y después se cierra la página
         AddHandler btnVolver.Click, Sub() destino.BeginInvoke(New Action(AddressOf Salir))
         Dim etiqueta As New Label With {.Text = titulo, .Dock = DockStyle.Fill, .TextAlign = ContentAlignment.MiddleLeft,
-                                        .Font = New Font("Segoe UI", 15.0F, FontStyle.Bold), .Padding = New Padding(12, 0, 0, 0)}
-        barra.Controls.Add(etiqueta)
+                                        .Font = New Font("Segoe UI", 15.0F, FontStyle.Bold), .Padding = New Padding(150, 0, 0, 0)}
         barra.Controls.Add(btnVolver)
+        barra.Controls.Add(etiqueta)
 
         Dim cuerpo As New Panel With {.Dock = DockStyle.Fill}
         pagina.Controls.Add(cuerpo)
@@ -81,6 +81,14 @@ Public Module Navegacion
                 b.ForeColor = Color.White
                 b.Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)
                 b.Cursor = Cursors.Hand
+            End If
+            If TypeOf c Is DataGridView Then
+                Dim tabla As DataGridView = DirectCast(c, DataGridView)
+                tabla.EnableHeadersVisualStyles = False
+                tabla.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(11, 58, 107)
+                tabla.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(11, 58, 107)
+                tabla.DefaultCellStyle.SelectionBackColor = Color.FromArgb(191, 219, 254)
+                tabla.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42)
             End If
             Estilizar(c)
         Next
