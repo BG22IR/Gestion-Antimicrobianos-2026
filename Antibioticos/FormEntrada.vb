@@ -19,6 +19,12 @@ Public Class FormEntrada
                 Campo("Dirección *", txtDireccion), Campo("Factura *", txtFactura)),
             Grupo("III. Cantidad", Campo("Piezas surtidas *", txtSurtido))
         }, {btnGuardar, btnNuevoProv})
+        AddHandler txtCodigo.KeyDown, Sub(s, a)
+                                          If a.KeyCode = Keys.Enter Then
+                                              a.SuppressKeyPress = True
+                                              SelectNextControl(txtCodigo, True, True, True, True)
+                                          End If
+                                      End Sub
 
         txtRFC.ReadOnly = True
         txtDireccion.ReadOnly = True
@@ -82,6 +88,7 @@ Public Class FormEntrada
 
     Private Sub txtCodigo_Leave(sender As Object, e As EventArgs) Handles txtCodigo.Leave
         If String.IsNullOrWhiteSpace(txtCodigo.Text) Then Return
+        If Not BuscadorProducto.Resolver(txtCodigo, True) Then Return
 
         Try
             Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)

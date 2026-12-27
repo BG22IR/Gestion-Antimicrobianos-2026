@@ -143,6 +143,7 @@ Public Class Form1
         carpetaDatos = ConfigDB.RutaCarpetaApp
         cadenaConexion = ConfigDB.CadenaConexion
         ConfigDB.InicializarBaseDatos()
+        FolioReceta.Preparar()
 
         Dim msgErrorLic As String = ""
         If Not LicenciaManager.ValidarLicenciaActual(msgErrorLic) Then
@@ -1129,6 +1130,18 @@ Public Class Form1
         End If
     End Sub
 
+    ' Clic derecho en una salida: volver a imprimir o guardar su comprobante
+    Private Sub DataGridView1_ClicDerecho(sender As Object, e As DataGridViewCellMouseEventArgs) Handles DataGridView1.CellMouseDown
+        If e.Button <> MouseButtons.Right OrElse e.RowIndex < 0 Then Return
+        If Not DataGridView1.Columns.Contains("Movimiento") OrElse Not DataGridView1.Columns.Contains("Id") Then Return
+        Dim id As Integer = CInt(Val(DataGridView1.Rows(e.RowIndex).Cells("Id").Value))
+        Dim movimiento As String = Convert.ToString(DataGridView1.Rows(e.RowIndex).Cells("Movimiento").Value)
+        If Not movimiento.StartsWith("Destru") AndAlso Not movimiento.StartsWith("Devol") Then Return
+        Dim opciones As New ContextMenuStrip()
+        opciones.Items.Add("Comprobante (ticket o PDF)...", Nothing, Sub(s, a) Comprobante.Abrir(id))
+        opciones.Show(Cursor.Position)
+    End Sub
+
     Private Sub DataGridView1_CellMouseEnter(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellMouseEnter
         If e.RowIndex >= 0 Then DataGridView1.Rows(e.RowIndex).DefaultCellStyle.BackColor = Drawing.Color.FromArgb(230, 240, 252)
     End Sub
@@ -1925,6 +1938,12 @@ Public Class Form1
         panelReportes.Controls.Add(New Label With {.Text = "Periodo:", .Location = New Point(35, 135), .AutoSize = True, .Font = New Drawing.Font("Segoe UI", 11.0F)})
         panelReportes.Controls.Add(periodoRep)
         panelReportes.Controls.Add(btnGenerarRep)
+
+        Dim btnMovimientos As New Button With {.Text = "Destrucciones y devoluciones", .Location = New Point(35, 260), .Size = New Size(445, 48),
+                                               .Font = New Drawing.Font("Segoe UI", 11.5F, Drawing.FontStyle.Bold)}
+        EstilizarBotonSuave(btnMovimientos, 14, ColorOscuro, ColorPrimarioHover, Drawing.Color.White)
+        AddHandler btnMovimientos.Click, Sub(s, e) Navegacion.Abrir(pnlContenedorVistas, New FormMovimientos(), "Destrucciones y devoluciones", Nothing, deslizante:=False)
+        panelReportes.Controls.Add(btnMovimientos)
     End Sub
 
     Private Sub btnGenerarRep_Click(sender As Object, e As EventArgs) Handles btnGenerarRep.Click
@@ -1949,15 +1968,15 @@ Public Class Form1
                            "SELECT 'SALIDA' AS TipoMov, S.Id, S.Fecha, S.Codigo, S.Generico, S.Distintivo, S.Presentacion, S.AWARE, S.Lote, S.Caducidad, S.Existencia, S.Surtido, S.Saldo, " &
                            "(COALESCE(NULLIF(TRIM(S.Movimiento), ''), 'RECETA') || CASE WHEN COALESCE(TRIM(S.Folio), '') <> '' THEN ' — Folio: ' || TRIM(S.Folio) ELSE '' END) AS RefDoc, " &
                            "COALESCE(NULLIF(TRIM(M.NombreMed), ''), NULLIF(TRIM(S.Nombre), ''), '') AS NomTercero, " &
-                           "COALESCE(NULLIF(TRIM(M.Cedula), ''), NULLIF(TRIM(S.Cedula), ''), '') AS RFCTercero, " &
+                           "COALESCE(NULLIF(TRIM(M.Cedula), ''), CASE WHEN COALESCE(TRIM(S.Cedula), '') = '' THEN '' WHEN S.Movimiento LIKE 'Devol%' THEN 'Factura: ' || TRIM(S.Cedula) WHEN S.Movimiento LIKE 'Destru%' THEN 'Manifiesto: ' || TRIM(S.Cedula) ELSE TRIM(S.Cedula) END) AS RFCTercero, " &
                            "COALESCE(NULLIF(TRIM(COALESCE(TRIM(M.Calle), '') || CASE WHEN COALESCE(TRIM(M.NoExt), '') <> '' THEN ' ' || TRIM(M.NoExt) ELSE '' END || " &
                            "CASE WHEN COALESCE(TRIM(M.Colonia), '') <> '' THEN ', ' || TRIM(M.Colonia) ELSE '' END || " &
                            "CASE WHEN COALESCE(TRIM(M.Ciudad), '') <> '' THEN ', ' || TRIM(M.Ciudad) ELSE '' END), ''), NULLIF(TRIM(S.Direccion), ''), '') AS DirTercero " &
-                           "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) WHERE " & periodoRep.Condicion("S.Fecha") & " " &
+                           "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) AND S.Movimiento LIKE '%Receta%' WHERE " & periodoRep.Condicion("S.Fecha") & " " &
                            ") ORDER BY Codigo ASC, substr(Fecha,7,4) || substr(Fecha,4,2) || substr(Fecha,1,2) || substr(Fecha,11) ASC, TipoMov ASC"
             ElseIf cmbModuloRep.Text = "Salidas" Then
                 consulta = "SELECT S.*, M.NombreMed, M.Calle, M.NoInt, M.NoExt, M.Colonia, M.Ciudad, M.Estado, M.CP, M.Pais, M.Tel AS TelMed " &
-                           "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) " &
+                           "FROM Salidas S LEFT JOIN Medicos M ON TRIM(S.Cedula) = TRIM(M.Cedula) AND S.Movimiento LIKE '%Receta%' " &
                            "WHERE " & periodoRep.Condicion("S.Fecha") & " ORDER BY Codigo ASC, substr(Fecha,7,4) || substr(Fecha,4,2) || substr(Fecha,1,2) || substr(Fecha,11) ASC"
             Else
                 consulta = "SELECT E.*, COALESCE(NULLIF(TRIM(P.RFC), ''), NULLIF(TRIM(E.RFC), ''), '') AS RFCProv, " &
@@ -2079,7 +2098,7 @@ Public Class Form1
             g.DrawString("PROVEEDOR (RAZÓN SOCIAL, RFC Y DIR.)", fuenteTablaHeader, brochaNegra, New RectangleF(xTercero + 2, Y, wTercero - 4, altoHeader), sfHeader)
         Else
             g.DrawString("MOVIMIENTO / FOLIO", fuenteTablaHeader, brochaNegra, New RectangleF(xMovFac + 2, Y, wMovFac - 4, altoHeader), sfHeader)
-            g.DrawString("MÉDICO PRESCRIPTOR (DATOS COMPLETOS)", fuenteTablaHeader, brochaNegra, New RectangleF(xTercero + 2, Y, wTercero - 4, altoHeader), sfHeader)
+            g.DrawString("MÉDICO / PROVEEDOR / DESTINO", fuenteTablaHeader, brochaNegra, New RectangleF(xTercero + 2, Y, wTercero - 4, altoHeader), sfHeader)
         End If
 
         Y += altoHeader
@@ -2234,7 +2253,7 @@ Public Class Form1
                 Dim telMed As String = If(fila.Table.Columns.Contains("TelMed") AndAlso fila("TelMed").ToString().Trim() <> "", fila("TelMed").ToString().Trim(), If(fila.Table.Columns.Contains("Telefono"), fila("Telefono").ToString().Trim(), ""))
 
                 Dim lineasMed As New List(Of String)()
-                lineasMed.Add(nomMed & If(cedMed <> "", " (Cédula: " & cedMed & ")", ""))
+                lineasMed.Add(nomMed & If(cedMed <> "", If(mov.StartsWith("Devol"), " (Factura: ", If(mov.StartsWith("Destru"), " (Manifiesto: ", " (Cédula: ")) & cedMed & ")", ""))
                 If dirCompleta <> "" Then lineasMed.Add(dirCompleta)
                 If telMed <> "" Then lineasMed.Add("Tel: " & telMed)
                 terceroStr = String.Join(" · ", lineasMed)

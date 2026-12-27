@@ -10,7 +10,7 @@ Public Class FormSalida
     Private Sub FormSalida_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         UIHelpers.AplicarEstiloFluentAjustado(Me)
         Dim medico As GroupBox = Grupo("III. Receta y datos del médico",
-                Campo("Folio de receta", txtFolio), Campo("Cédula *", cmbCedula),
+                Campo("Folio de receta (automático si es retenida)", txtFolio), Campo("Cédula *", cmbCedula),
                 Campo("Nombre *", cmbNombreMed), Campo("Teléfono", txtTel),
                 Campo("Calle *", txtCalle), Campo("No. exterior", txtNoExt),
                 Campo("No. interior", txtNoInt), Campo("Colonia", txtColonia),
@@ -22,11 +22,23 @@ Public Class FormSalida
             Grupo("II. Datos del medicamento",
                 Campo("Código *", txtCodigo), Campo("Denominación genérica", txtGenerico),
                 Campo("Denominación distintiva", txtDistintivo), Campo("Presentación", txtPresentacion),
-                Campo("Clasificación AWaRe", txtAware), Campo("Lote *", txtLote),
+                Campo("Clasificación AWaRe", txtAware), Campo("Lotes disponibles (elegir)", cmbLotes), Campo("Lote *", txtLote),
                 Campo("Caducidad *", txtCaducidad), Campo("Existencia", txtExistencia), Campo("Piezas surtidas *", txtSurtido)),
-            medico
+            medico, GrupoDestruccion(), GrupoDevolucion()
         }, {btnGuardarSalida})
         cmbMovimiento.DropDownStyle = ComboBoxStyle.DropDownList
+        PrepararExtras()
+        FolioReceta.Preparar()
+        AddHandler cmbMovimiento.SelectedIndexChanged, Sub(s, a) MostrarFolio()
+        MostrarFolio()
+        AddHandler txtCodigo.KeyDown, Sub(s, a)
+                                          If a.KeyCode = Keys.Enter Then
+                                              a.SuppressKeyPress = True
+                                              SelectNextControl(txtCodigo, True, True, True, True)
+                                          End If
+                                      End Sub
+        AddHandler cmbLotes.SelectedIndexChanged, Sub(s, a) UsarLote()
+        AddHandler cmbMovimiento.SelectedIndexChanged, Sub(s, a) UsarLote()
 
         cmbMovimiento.Items.Clear()
         cmbMovimiento.Items.AddRange(New String() {
@@ -92,6 +104,7 @@ Public Class FormSalida
     ' ==========================================
     Private Sub txtCodigo_Leave(sender As Object, e As EventArgs) Handles txtCodigo.Leave
         If String.IsNullOrWhiteSpace(txtCodigo.Text) Then Return
+        If Not BuscadorProducto.Resolver(txtCodigo, False) Then Return
 
         Try
             Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
@@ -105,6 +118,7 @@ Public Class FormSalida
                             txtPresentacion.Text = If(IsDBNull(lector("Presentacion")), "", lector("Presentacion").ToString())
                             txtAware.Text = If(IsDBNull(lector("AWARE")), "", lector("AWARE").ToString())
                             txtExistencia.Text = If(IsDBNull(lector("ExistenciaActual")), "0", lector("ExistenciaActual").ToString())
+                            If txtCodigo.Text.Trim() <> codigoLotes Then CargarLotes()
                         Else
                             MessageBox.Show("Producto no encontrado.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information)
                             txtCodigo.Focus()
@@ -173,9 +187,8 @@ Public Class FormSalida
         If Not Completos(Campo("Lote", txtLote), Campo("Caducidad", txtCaducidad)) Then Return
         If conReceta AndAlso Not Completos(Campo("Cédula", cmbCedula), Campo("Nombre del médico", cmbNombreMed),
                                            Campo("Calle", txtCalle)) Then Return
-        ' "NO retenida" no exige folio
-        If cmbMovimiento.Text = "Salida con Receta Retenida" AndAlso
-           Not Completos(Campo("Folio de receta", txtFolio)) Then Return
+
+        If Not ExtrasCompletos() OrElse Not CantidadDeLoteCorrecta() Then Return
 
         Dim cant As Double = 0
         If Not Double.TryParse(txtSurtido.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, cant) OrElse cant <= 0 Then
@@ -242,6 +255,8 @@ Public Class FormSalida
                         cmdInv.ExecuteNonQuery()
                     End Using
 
+                    If EsRetenida Then folioAsignado = FolioReceta.Siguiente(conexion, transaccion)
+
                     Using cmdMov As New SQLiteCommand(
                         "INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) " &
                         "VALUES (@fecha, @cod, @gen, @dis, @pres, @aw, @lote, @cad, @ext, @sur, @saldo, @mov, @fol, @ced, @nom, @dir, @tel)", conexion, transaccion)
@@ -257,18 +272,26 @@ Public Class FormSalida
                         cmdMov.Parameters.AddWithValue("@sur", cant)
                         cmdMov.Parameters.AddWithValue("@saldo", saldo)
                         cmdMov.Parameters.AddWithValue("@mov", cmbMovimiento.Text)
-                        cmdMov.Parameters.AddWithValue("@fol", txtFolio.Text.Trim())
-                        cmdMov.Parameters.AddWithValue("@ced", If(conReceta, cmbCedula.Text.Trim(), ""))
-                        cmdMov.Parameters.AddWithValue("@nom", If(conReceta, cmbNombreMed.Text.Trim().ToUpper(), ""))
-                        cmdMov.Parameters.AddWithValue("@dir", If(conReceta, String.Join(" ", {txtCalle.Text, txtNoExt.Text, txtNoInt.Text, txtColonia.Text, txtCiudad.Text}.Where(Function(t) t.Trim() <> "")).ToUpper(), ""))
+                        cmdMov.Parameters.AddWithValue("@fol", ValorFolio())
+                        cmdMov.Parameters.AddWithValue("@ced", If(conReceta OrElse EsDestruccion OrElse EsDevolucion, ValorCedula(), ""))
+                        cmdMov.Parameters.AddWithValue("@nom", If(conReceta OrElse EsDestruccion OrElse EsDevolucion, ValorNombre(), ""))
+                        cmdMov.Parameters.AddWithValue("@dir", If(conReceta OrElse EsDestruccion OrElse EsDevolucion, ValorDireccion(), ""))
                         cmdMov.Parameters.AddWithValue("@tel", If(conReceta, txtTel.Text.Trim(), ""))
                         cmdMov.ExecuteNonQuery()
                     End Using
 
                     transaccion.Commit()
                     Aspecto.Aviso(Me, $"Salida registrada. Saldo restante: {saldo}")
+                    LimpiarExtras()
+                    If EsRetenida Then
+                        MessageBox.Show($"FOLIO {folioAsignado}" & vbCrLf & vbCrLf & "Recuerda anotar este número en la receta retenida original.",
+                                        "Folio de receta retenida", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+                    End If
+                    MostrarFolio()
+                    If EsDestruccion OrElse EsDevolucion Then Comprobante.Abrir(CInt(conexion.LastInsertRowId))
                     txtExistencia.Text = saldo.ToString()
                     txtSurtido.Clear()
+                    CargarLotes()
                     txtCodigo.Focus()
                 End Using
             End Using
