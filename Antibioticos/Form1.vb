@@ -138,6 +138,19 @@ Public Class Form1
         Aspecto.Activar()
         Me.Text = "Gestión de Antimicrobianos"
         AcercaDe.AgregarPie(Panel1)
+        Dim btnSesion As New Button With {.Text = "Cerrar sesión", .Dock = DockStyle.Bottom, .Height = 44, .FlatStyle = FlatStyle.Flat,
+                                          .BackColor = Drawing.Color.FromArgb(9, 75, 140), .ForeColor = Drawing.Color.White, .Cursor = Cursors.Hand,
+                                          .Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Bold)}
+        btnSesion.FlatAppearance.BorderSize = 0
+        AddHandler btnSesion.Click, Sub(s, a)
+                                        If MessageBox.Show("¿Cerrar la sesión y volver al inicio de sesión?", "Cerrar sesión",
+                                                           MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then Application.Restart()
+                                    End Sub
+        Dim cajaSesion As New Panel With {.Dock = DockStyle.Bottom, .Height = 52, .Padding = New Padding(12, 4, 12, 4), .BackColor = Drawing.Color.FromArgb(11, 58, 107)}
+        btnSesion.Dock = DockStyle.Fill
+        cajaSesion.Controls.Add(btnSesion)
+        Panel1.Controls.Add(cajaSesion)
+        cajaSesion.BringToFront()   ' queda encima de la versión
 
         ' Una sola ruta y una sola inicialización de la base (ver ConfigBD.vb)
         carpetaDatos = ConfigDB.RutaCarpetaApp
@@ -191,6 +204,7 @@ Public Class Form1
         CargarConfiguracionActual()
 
         SeleccionarMenu(Button1, panelInicio, True)
+        Aspecto.Preparar(Me)
     End Sub
 
     Private Sub HabilitarDobleBuffer(c As Control)
@@ -378,6 +392,7 @@ Public Class Form1
         nuevoControl.Visible = True
         nuevoControl.BringToFront()
         controlActualVisible = nuevoControl
+        Aspecto.Preparar(pnlContenedorVistas)
         pnlContenedorVistas.PerformLayout()
         CentrarPanelInicio()
         picFadeOverlay.BringToFront()
@@ -388,7 +403,7 @@ Public Class Form1
             Return
         End If
 
-        Using bmpNueva As New Bitmap(bmpVistaAnterior.Width, bmpVistaAnterior.Height)
+        Using bmpNueva As New Bitmap(bmpVistaAnterior.Width, bmpVistaAnterior.Height, PixelFormat.Format32bppPArgb)
             Dim area As New Rectangle(0, 0, bmpNueva.Width, bmpNueva.Height)
             picFadeOverlay.Visible = False
             pnlContenedorVistas.DrawToBitmap(bmpNueva, area)
@@ -402,7 +417,8 @@ Public Class Form1
                     Sub(s, e)
                         matriz.Matrix33 = opacidad
                         atributos.SetColorMatrix(matriz)
-                        e.Graphics.DrawImage(bmpNueva, area)
+                        e.Graphics.InterpolationMode = Drawing2D.InterpolationMode.NearestNeighbor
+                        e.Graphics.DrawImageUnscaled(bmpNueva, 0, 0)
                         e.Graphics.DrawImage(bmpVistaAnterior, area, 0, 0, area.Width, area.Height, GraphicsUnit.Pixel, atributos)
                     End Sub
                 picFadeOverlay.Image = Nothing
@@ -1101,6 +1117,14 @@ Public Class Form1
         DataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None
         DataGridView1.ScrollBars = ScrollBars.Both
         DataGridView1.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
+        ' Tabla limpia: solo líneas horizontales y encabezado claro
+        DataGridView1.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal
+        DataGridView1.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None
+        DataGridView1.GridColor = Drawing.Color.FromArgb(229, 231, 235)
+        DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Drawing.Color.FromArgb(242, 242, 247)
+        DataGridView1.ColumnHeadersDefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(242, 242, 247)
+        DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Drawing.Color.FromArgb(75, 85, 99)
+        DataGridView1.ColumnHeadersDefaultCellStyle.SelectionForeColor = Drawing.Color.FromArgb(75, 85, 99)
         DataGridView1.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells)
 
         Dim visibles = DataGridView1.Columns.Cast(Of DataGridViewColumn)().Where(Function(c) c.Visible).ToList()
@@ -1140,6 +1164,36 @@ Public Class Form1
         Dim opciones As New ContextMenuStrip()
         opciones.Items.Add("Comprobante (ticket o PDF)...", Nothing, Sub(s, a) Comprobante.Abrir(id))
         opciones.Show(Cursor.Position)
+    End Sub
+
+    Private Sub EstadoAviso(fila As DataGridViewRow)
+        Dim hay As Boolean = AvisoProveedor.Archivo(Convert.ToString(fila.Cells("Proveedor").Value)) <> ""
+        fila.Cells("Aviso").Value = If(hay, "Ver PDF", "Adjuntar PDF")
+        fila.Cells("QuitarAviso").Value = If(hay, "Quitar", "—")
+    End Sub
+
+    Private Sub DataGridView1_ClicAviso(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellContentClick
+        If e.RowIndex < 0 OrElse e.ColumnIndex < 0 Then Return
+        Dim columna As String = DataGridView1.Columns(e.ColumnIndex).Name
+        If columna <> "Aviso" AndAlso columna <> "QuitarAviso" Then Return
+        Dim fila As DataGridViewRow = DataGridView1.Rows(e.RowIndex)
+        Dim nombre As String = Convert.ToString(fila.Cells("Proveedor").Value)
+        Try
+            Dim ruta As String = AvisoProveedor.Archivo(nombre)
+            If columna = "QuitarAviso" Then
+                If ruta = "" OrElse MessageBox.Show("¿Quitar el Aviso de " & nombre & "?", "Quitar PDF", MessageBoxButtons.YesNo,
+                                                    MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) <> DialogResult.Yes Then Return
+                AvisoProveedor.Quitar(nombre)
+            ElseIf ruta <> "" Then
+                Navegacion.Abrir(pnlContenedorVistas, New FormVisorPdf(ruta), "Aviso de Funcionamiento · " & nombre, Nothing, deslizante:=False)
+            Else
+                Dim nuevo As String = AvisoProveedor.Elegir()
+                If nuevo <> "" Then AvisoProveedor.Guardar(nombre, nuevo)
+            End If
+            EstadoAviso(fila)
+        Catch ex As Exception
+            MessageBox.Show("No se pudo completar la acción: " & ex.Message, "Aviso de Funcionamiento")
+        End Try
     End Sub
 
     Private Sub DataGridView1_CellMouseEnter(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellMouseEnter
@@ -1449,7 +1503,7 @@ Public Class Form1
             conexion.Open()
 
             Dim query As String = "SELECT UPPER(TRIM(IFNULL(AWARE, 'NO ASIGNADO'))) AS CatAware, Generico, Distintivo, Presentacion, SUM(Surtido) AS Cantidad " &
-                                  "FROM Salidas WHERE " & periodoAware.Condicion("Fecha") & " GROUP BY CatAware, Generico, Distintivo, Presentacion ORDER BY CatAware, Cantidad DESC"
+                                  "FROM Salidas WHERE " & periodoAware.Condicion("Fecha") & " AND IFNULL(Movimiento,'') NOT LIKE 'Destru%' AND IFNULL(Movimiento,'') NOT LIKE 'Devol%' GROUP BY CatAware, Generico, Distintivo, Presentacion ORDER BY CatAware, Cantidad DESC"
 
             Using cmd As New SQLiteCommand(query, conexion)
                 Using lector As SQLiteDataReader = cmd.ExecuteReader()
@@ -2937,6 +2991,16 @@ Public Class Form1
                 End Using
             End Using
         End Using
+
+        Dim colAviso As New DataGridViewButtonColumn With {.Name = "Aviso", .HeaderText = "Aviso de Funcionamiento", .FlatStyle = FlatStyle.Flat, .FillWeight = 18, .MinimumWidth = 170}
+        DataGridView1.Columns.Add(colAviso)
+        Dim colQuitar As New DataGridViewButtonColumn With {.Name = "QuitarAviso", .HeaderText = "Quitar PDF", .FlatStyle = FlatStyle.Flat, .FillWeight = 12, .MinimumWidth = 120}
+        DataGridView1.Columns.Add(colQuitar)
+        colAviso.DisplayIndex = 3
+        colQuitar.DisplayIndex = 4
+        For Each fila As DataGridViewRow In DataGridView1.Rows
+            EstadoAviso(fila)
+        Next
 
         ActualizarHeaderModulo("🚚 Directorio de Proveedores y Distribuidores")
     End Sub

@@ -35,18 +35,32 @@ Public Module Navegacion
         ventana.AutoScroll = True
         ventana.Dock = DockStyle.Fill
         Estilizar(pagina)
+        Aspecto.Preparar(pagina)
         If conDeslizamiento Then Deslizar(0) Else pagina.Left = 0
         pagina.Dock = DockStyle.Fill
     End Sub
 
+    ' Se mueve una sola imagen de la página, no cada control: menos cortes
     Private Sub Deslizar(meta As Integer)
         Dim hoja As Panel = pagina
+        Dim destino As Control = hoja.Parent
         Dim inicio As Integer = hoja.Left
-        Animar(180, Sub(t)
-                        hoja.Left = inicio + CInt((meta - inicio) * t)
-                        hoja.Parent.Update()
-                        hoja.Update()
-                    End Sub)
+        hoja.PerformLayout()
+        Using foto As New Bitmap(hoja.Width, hoja.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb)
+            hoja.DrawToBitmap(foto, New Rectangle(Point.Empty, hoja.Size))
+            Using cuadro As New PictureBox With {.Image = foto, .Bounds = New Rectangle(inicio, 0, hoja.Width, hoja.Height)}
+                destino.Controls.Add(cuadro)
+                cuadro.BringToFront()
+                hoja.Left = destino.ClientSize.Width
+                Animar(180, Sub(t)
+                                cuadro.Left = inicio + CInt((meta - inicio) * t)
+                                destino.Update()
+                                cuadro.Update()
+                            End Sub)
+                hoja.Left = meta
+                hoja.Update()
+            End Using
+        End Using
     End Sub
 
     Private Sub Salir()
@@ -85,8 +99,11 @@ Public Module Navegacion
             If TypeOf c Is DataGridView Then
                 Dim tabla As DataGridView = DirectCast(c, DataGridView)
                 tabla.EnableHeadersVisualStyles = False
-                tabla.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(11, 58, 107)
-                tabla.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(11, 58, 107)
+                tabla.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(229, 236, 246)
+                tabla.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(17, 24, 39)
+                tabla.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.FromArgb(17, 24, 39)
+                tabla.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)
+                tabla.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(229, 236, 246)
                 tabla.DefaultCellStyle.SelectionBackColor = Color.FromArgb(191, 219, 254)
                 tabla.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42)
             End If

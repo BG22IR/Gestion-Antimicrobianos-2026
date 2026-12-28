@@ -23,9 +23,11 @@ Public Class FormSalida
                 Campo("Código *", txtCodigo), Campo("Denominación genérica", txtGenerico),
                 Campo("Denominación distintiva", txtDistintivo), Campo("Presentación", txtPresentacion),
                 Campo("Clasificación AWaRe", txtAware), Campo("Lotes disponibles (elegir)", cmbLotes), Campo("Lote *", txtLote),
-                Campo("Caducidad *", txtCaducidad), Campo("Existencia", txtExistencia), Campo("Piezas surtidas *", txtSurtido)),
+                Campo("Caducidad *", txtCaducidad), Campo("Existencia", txtExistencia), Campo("Piezas surtidas * (Enter = agregar)", txtSurtido)),
+            lista,
             medico, GrupoDestruccion(), GrupoDevolucion()
         }, {btnGuardarSalida})
+        PrepararLista()
         cmbMovimiento.DropDownStyle = ComboBoxStyle.DropDownList
         PrepararExtras()
         FolioReceta.Preparar()
@@ -176,128 +178,4 @@ Public Class FormSalida
     ' ==========================================
     ' 5. GUARDAR SALIDA (TRANSACCIÓN)
     ' ==========================================
-    Private Sub btnGuardarSalida_Click(sender As Object, e As EventArgs) Handles btnGuardarSalida.Click
-        Dim codigo As String = txtCodigo.Text.Trim()
-        If codigo = "" Then
-            MessageBox.Show("Ingresa el código del producto.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            Return
-        End If
-        Dim conReceta As Boolean = cmbMovimiento.Text.Contains("Receta")
-
-        If Not Completos(Campo("Lote", txtLote), Campo("Caducidad", txtCaducidad)) Then Return
-        If conReceta AndAlso Not Completos(Campo("Cédula", cmbCedula), Campo("Nombre del médico", cmbNombreMed),
-                                           Campo("Calle", txtCalle)) Then Return
-
-        If Not ExtrasCompletos() OrElse Not CantidadDeLoteCorrecta() Then Return
-
-        Dim cant As Double = 0
-        If Not Double.TryParse(txtSurtido.Text.Trim(), NumberStyles.Any, CultureInfo.CurrentCulture, cant) OrElse cant <= 0 Then
-            MessageBox.Show("Ingresa una cantidad válida mayor a 0.", "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-            txtSurtido.Focus()
-            Return
-        End If
-
-        Try
-            Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
-                conexion.Open()
-                ' Si algo falla antes del Commit, no se guarda nada
-                Using transaccion As SQLiteTransaction = conexion.BeginTransaction()
-                    Dim gen As String = txtGenerico.Text.Trim()
-                    Dim dis As String = txtDistintivo.Text.Trim()
-                    Dim pres As String = txtPresentacion.Text.Trim()
-                    Dim aware As String = txtAware.Text.Trim()
-                    Dim stockAnt As Double = 0
-                    Dim existe As Boolean = False
-
-                    ' Leer el producto y su existencia real dentro de la transacción
-                    Using cmd As New SQLiteCommand("SELECT * FROM Inventario WHERE Codigo = @cod", conexion, transaccion)
-                        cmd.Parameters.AddWithValue("@cod", codigo)
-                        Using lector As SQLiteDataReader = cmd.ExecuteReader()
-                            If lector.Read() Then
-                                existe = True
-                                gen = lector("Generico").ToString()
-                                dis = lector("Distintivo").ToString()
-                                pres = lector("Presentacion").ToString()
-                                aware = lector("AWARE").ToString()
-                                If Not IsDBNull(lector("ExistenciaActual")) Then stockAnt = Convert.ToDouble(lector("ExistenciaActual"))
-                            End If
-                        End Using
-                    End Using
-
-                    If Not existe OrElse cant > stockAnt Then
-                        MessageBox.Show(If(existe, "Stock insuficiente.", "Producto no encontrado."), "Validación", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                        Return
-                    End If
-                    Dim saldo As Double = stockAnt - cant
-
-                    If conReceta AndAlso cmbCedula.Text.Trim() <> "" Then
-                        Using cmdMed As New SQLiteCommand(
-                            "INSERT OR IGNORE INTO Medicos (Cedula, NombreMed, Calle, NoInt, NoExt, Colonia, Ciudad, Estado, CP, Pais, Tel) " &
-                            "VALUES (@ced, @nom, @c, @ni, @ne, @col, @ciu, @est, @cp, @pai, @tel)", conexion, transaccion)
-                        cmdMed.Parameters.AddWithValue("@ced", cmbCedula.Text.Trim())
-                        cmdMed.Parameters.AddWithValue("@nom", cmbNombreMed.Text.Trim().ToUpper())
-                        cmdMed.Parameters.AddWithValue("@c", txtCalle.Text.Trim().ToUpper())
-                        cmdMed.Parameters.AddWithValue("@ni", txtNoInt.Text.Trim())
-                        cmdMed.Parameters.AddWithValue("@ne", txtNoExt.Text.Trim())
-                        cmdMed.Parameters.AddWithValue("@col", txtColonia.Text.Trim().ToUpper())
-                        cmdMed.Parameters.AddWithValue("@ciu", txtCiudad.Text.Trim().ToUpper())
-                        cmdMed.Parameters.AddWithValue("@est", txtEstado.Text.Trim().ToUpper())
-                        cmdMed.Parameters.AddWithValue("@cp", txtCP.Text.Trim())
-                        cmdMed.Parameters.AddWithValue("@pai", txtPais.Text.Trim().ToUpper())
-                        cmdMed.Parameters.AddWithValue("@tel", txtTel.Text.Trim())
-                            cmdMed.ExecuteNonQuery()
-                        End Using
-                    End If
-
-                    Using cmdInv As New SQLiteCommand("UPDATE Inventario SET ExistenciaActual = @saldo WHERE Codigo = @cod", conexion, transaccion)
-                        cmdInv.Parameters.AddWithValue("@saldo", saldo)
-                        cmdInv.Parameters.AddWithValue("@cod", codigo)
-                        cmdInv.ExecuteNonQuery()
-                    End Using
-
-                    If EsRetenida Then folioAsignado = FolioReceta.Siguiente(conexion, transaccion)
-
-                    Using cmdMov As New SQLiteCommand(
-                        "INSERT INTO Salidas (Fecha, Codigo, Generico, Distintivo, Presentacion, AWARE, Lote, Caducidad, Existencia, Surtido, Saldo, Movimiento, Folio, Cedula, Nombre, Direccion, Telefono) " &
-                        "VALUES (@fecha, @cod, @gen, @dis, @pres, @aw, @lote, @cad, @ext, @sur, @saldo, @mov, @fol, @ced, @nom, @dir, @tel)", conexion, transaccion)
-                        cmdMov.Parameters.AddWithValue("@fecha", DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
-                        cmdMov.Parameters.AddWithValue("@cod", codigo)
-                        cmdMov.Parameters.AddWithValue("@gen", gen)
-                        cmdMov.Parameters.AddWithValue("@dis", dis)
-                        cmdMov.Parameters.AddWithValue("@pres", pres)
-                        cmdMov.Parameters.AddWithValue("@aw", aware)
-                        cmdMov.Parameters.AddWithValue("@lote", txtLote.Text.Trim())
-                        cmdMov.Parameters.AddWithValue("@cad", txtCaducidad.Text.Trim())
-                        cmdMov.Parameters.AddWithValue("@ext", stockAnt)
-                        cmdMov.Parameters.AddWithValue("@sur", cant)
-                        cmdMov.Parameters.AddWithValue("@saldo", saldo)
-                        cmdMov.Parameters.AddWithValue("@mov", cmbMovimiento.Text)
-                        cmdMov.Parameters.AddWithValue("@fol", ValorFolio())
-                        cmdMov.Parameters.AddWithValue("@ced", If(conReceta OrElse EsDestruccion OrElse EsDevolucion, ValorCedula(), ""))
-                        cmdMov.Parameters.AddWithValue("@nom", If(conReceta OrElse EsDestruccion OrElse EsDevolucion, ValorNombre(), ""))
-                        cmdMov.Parameters.AddWithValue("@dir", If(conReceta OrElse EsDestruccion OrElse EsDevolucion, ValorDireccion(), ""))
-                        cmdMov.Parameters.AddWithValue("@tel", If(conReceta, txtTel.Text.Trim(), ""))
-                        cmdMov.ExecuteNonQuery()
-                    End Using
-
-                    transaccion.Commit()
-                    Aspecto.Aviso(Me, $"Salida registrada. Saldo restante: {saldo}")
-                    LimpiarExtras()
-                    If EsRetenida Then
-                        MessageBox.Show($"FOLIO {folioAsignado}" & vbCrLf & vbCrLf & "Recuerda anotar este número en la receta retenida original.",
-                                        "Folio de receta retenida", MessageBoxButtons.OK, MessageBoxIcon.Warning)
-                    End If
-                    MostrarFolio()
-                    If EsDestruccion OrElse EsDevolucion Then Comprobante.Abrir(CInt(conexion.LastInsertRowId))
-                    txtExistencia.Text = saldo.ToString()
-                    txtSurtido.Clear()
-                    CargarLotes()
-                    txtCodigo.Focus()
-                End Using
-            End Using
-        Catch ex As Exception
-            MessageBox.Show("No se guardó el movimiento:" & vbCrLf & ex.Message,
-                            "Error de Base de Datos", MessageBoxButtons.OK, MessageBoxIcon.Error)
-        End Try
-    End Sub
 End Class

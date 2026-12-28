@@ -22,7 +22,11 @@ Public Module DisenoCaptura
             ctl.MaximumSize = Size.Empty
             ctl.Font = New Font("Segoe UI", 10.0F)
             ctl.Anchor = AnchorStyles.Left Or AnchorStyles.Right
-            celda.Controls.Add(ctl)
+            If TypeOf ctl Is TextBox Then
+                celda.Controls.Add(AspectoSuave.CampoRedondeado(DirectCast(ctl, TextBox)))
+            Else
+                celda.Controls.Add(ctl)
+            End If
             tabla.Controls.Add(celda)
         Next
 
@@ -38,7 +42,8 @@ Public Module DisenoCaptura
         frm.AutoSize = False
         frm.MinimumSize = Size.Empty
         frm.MaximumSize = Size.Empty
-        frm.Font = New Font("Segoe UI", 10.0F)
+        frm.Font = New Font("Segoe UI", 10.5F)
+        frm.ForeColor = Color.FromArgb(55, 65, 81)
         frm.FormBorderStyle = FormBorderStyle.Sizable
         frm.MaximizeBox = True
 
@@ -56,6 +61,7 @@ Public Module DisenoCaptura
             b.AutoSize = True
             b.MinimumSize = New Size(150, 38)
             b.MaximumSize = Size.Empty
+            b.MinimumSize = New Size(Math.Max(150, TextRenderer.MeasureText(b.Text, b.Font).Width + 60), 38)
             barra.Controls.Add(b)
         Next
 

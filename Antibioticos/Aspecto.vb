@@ -25,9 +25,19 @@ Public Module Aspecto
         activo = True
         AddHandler Application.Idle, Sub(s, e)
                                          For Each f As Form In Application.OpenForms
+                                             Dim marca As Object = Nothing
+                                             If Not listos.TryGetValue(f, marca) Then
+                                                 listos.Add(f, True)
+                                                 AspectoSuave.BarraDeTitulo(f)
+                                             End If
                                              Revisar(f)
                                          Next
                                      End Sub
+    End Sub
+
+    ' Redondea antes de que la pantalla se dibuje por primera vez
+    Public Sub Preparar(raiz As Control)
+        Revisar(raiz)
     End Sub
 
     Private Sub Revisar(raiz As Control)
@@ -35,6 +45,7 @@ Public Module Aspecto
             Dim marca As Object = Nothing
             If Not listos.TryGetValue(c, marca) Then
                 listos.Add(c, True)
+                AspectoSuave.Tipografia(c)
                 ' Los botones transparentes ya tienen su propio dibujo redondeado
                 If TypeOf c Is Button AndAlso c.BackColor <> Color.Transparent Then
                     AddHandler c.Paint, AddressOf PintarBoton
@@ -97,7 +108,7 @@ Public Module Aspecto
     Private ReadOnly fuenteIconos As New Font("Segoe MDL2 Assets", 11.0F)
 
     Private Function Icono(texto As String) As String
-        Dim reglas = {("Inicio", &HE80F), ("Importa", &HE896), ("Exportar", &HE898), ("Registrar", &HE710),
+        Dim reglas = {("Regresar", &HE72B), ("Cerrar sesión", &HE7E8), ("Aviso", &HE723), ("Inicio", &HE80F), ("Importa", &HE896), ("Exportar", &HE898), ("Registrar", &HE710),
                       ("Entradas", &HE896), ("Salidas", &HE898), ("Médicos", &HE95E), ("Proveedores", &HE804),
                       ("Inventario", &HE7B8), ("Configuración", &HE713), ("Reportes", &HE749), ("Imprimir", &HE749),
                       ("AWaRe", &HE9D2), ("Usuarios", &HE716), ("Guardar", &HE74E), ("Restaurar", &HE72C),
