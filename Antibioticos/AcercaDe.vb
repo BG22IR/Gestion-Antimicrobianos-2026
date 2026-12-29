@@ -1,6 +1,6 @@
 ' Versión y autor del programa. Para una versión nueva, cambia solo estas líneas.
 Public Module AcercaDe
-    Public Const Version As String = "2.8.0"
+    Public Const Version As String = "2.9.0"
     Public Const Autor As String = "Brandon Goldberg"
     Private Const Anio As String = "2026"
 
@@ -9,7 +9,7 @@ Public Module AcercaDe
             .Text = $"Versión {Version}" & vbCrLf & $"Software by {Autor}" & vbCrLf & $"© {Anio}",
             .Dock = DockStyle.Bottom, .Height = 66, .TextAlign = ContentAlignment.MiddleCenter,
             .Font = New Font("Segoe UI", 8.0F), .Cursor = Cursors.Hand,
-            .ForeColor = Color.FromArgb(186, 207, 232), .BackColor = Color.FromArgb(11, 58, 107)}
+            .ForeColor = Color.FromArgb(186, 207, 232), .BackColor = Tema.Oscuro}
         AddHandler pie.Click, Sub(s, e) Mostrar()
         menu.Controls.Add(pie)
     End Sub

@@ -27,7 +27,7 @@ Public Class SelectorPeriodo
         For i As Integer = 0 To 11
             Dim c As New CheckBox With {.Text = Nombres(i), .Appearance = Appearance.Button, .FlatStyle = FlatStyle.Flat,
                                         .TextAlign = ContentAlignment.MiddleCenter, .Size = New Size(110, 36)}
-            c.FlatAppearance.CheckedBackColor = Color.FromArgb(11, 92, 171)
+            c.FlatAppearance.CheckedBackColor = Tema.Principal
             AddHandler c.CheckedChanged, Sub(s, e) c.ForeColor = If(c.Checked, Color.White, Color.Black)
             casillas(i) = c
             panel.Controls.Add(c)

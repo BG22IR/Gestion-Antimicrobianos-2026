@@ -80,7 +80,7 @@ Public Class FormLogin
         btnIngresar.Text = "Entrar al Sistema"
         btnIngresar.Location = New Point(30, 285)
         btnIngresar.Size = New Size(290, 42)
-        btnIngresar.BackColor = Drawing.Color.FromArgb(0, 102, 204)
+        btnIngresar.BackColor = Tema.Principal
         btnIngresar.ForeColor = Drawing.Color.White
         btnIngresar.Font = New Font("Segoe UI", 10.5F, FontStyle.Bold)
         btnIngresar.FlatStyle = FlatStyle.Flat

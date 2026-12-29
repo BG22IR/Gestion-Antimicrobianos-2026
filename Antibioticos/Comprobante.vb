@@ -5,7 +5,7 @@ Imports System.IO
 
 ' Comprobantes de destrucción y devolución: uno o varios productos en el mismo documento.
 Public Module Comprobante
-    Private ReadOnly Azul As Color = Color.FromArgb(11, 58, 107)
+    Private ReadOnly Azul As Color = Tema.Oscuro
     Private ReadOnly Gris As Color = Color.FromArgb(241, 245, 249)
     Private Fila As Integer
 
@@ -36,7 +36,7 @@ Public Module Comprobante
 
     Private Function Boton(panel As Control, texto As String, accion As Action) As Button
         Dim b As New Button With {.Text = texto, .Size = New Size(270, 44), .FlatStyle = FlatStyle.Flat,
-                                  .BackColor = Color.FromArgb(11, 92, 171), .ForeColor = Color.White,
+                                  .BackColor = Tema.Principal, .ForeColor = Color.White,
                                   .Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)}
         AddHandler b.Click, Sub(s, e)
                                 Try

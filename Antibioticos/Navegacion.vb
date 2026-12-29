@@ -1,6 +1,6 @@
 ' Abre ventanas dentro de la principal, con deslizamiento horizontal y botón Regresar.
 Public Module Navegacion
-    Private ReadOnly Azul As Color = Color.FromArgb(11, 92, 171)
+    Private ReadOnly Azul As Color = Tema.Principal
     Private pagina As Panel
     Private alCerrar As Action
     Private conDeslizamiento As Boolean
@@ -104,7 +104,7 @@ Public Module Navegacion
                 tabla.ColumnHeadersDefaultCellStyle.SelectionForeColor = Color.FromArgb(17, 24, 39)
                 tabla.ColumnHeadersDefaultCellStyle.Font = New Font("Segoe UI", 10.0F, FontStyle.Bold)
                 tabla.ColumnHeadersDefaultCellStyle.SelectionBackColor = Color.FromArgb(229, 236, 246)
-                tabla.DefaultCellStyle.SelectionBackColor = Color.FromArgb(191, 219, 254)
+                tabla.DefaultCellStyle.SelectionBackColor = Tema.Seleccion
                 tabla.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42)
             End If
             Estilizar(c)

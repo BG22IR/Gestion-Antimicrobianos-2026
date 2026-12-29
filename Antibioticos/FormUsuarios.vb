@@ -79,7 +79,7 @@ Public Class FormUsuarios
         btnGuardar.Text = "💾 Guardar Usuario"
         btnGuardar.Location = New Point(15, 270)
         btnGuardar.Size = New Size(250, 36)
-        btnGuardar.BackColor = Drawing.Color.FromArgb(0, 102, 204)
+        btnGuardar.BackColor = Tema.Principal
         btnGuardar.ForeColor = Drawing.Color.White
         btnGuardar.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
         btnGuardar.FlatStyle = FlatStyle.Flat

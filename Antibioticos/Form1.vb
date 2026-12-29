@@ -18,8 +18,8 @@ Public Class Form1
     Public Shared carpetaDatos As String = "C:\Gestion de Antimicrobianos"
 
     ' Paleta de colores suaves modernos
-    Private ReadOnly ColorPrimario As Drawing.Color = Drawing.Color.FromArgb(37, 99, 235)
-    Private ReadOnly ColorPrimarioHover As Drawing.Color = Drawing.Color.FromArgb(59, 130, 246)
+    Private ReadOnly ColorPrimario As Drawing.Color = Tema.Principal
+    Private ReadOnly ColorPrimarioHover As Drawing.Color = Tema.Claro
     Private ReadOnly ColorExito As Drawing.Color = Drawing.Color.FromArgb(16, 149, 106)
     Private ReadOnly ColorExitoHover As Drawing.Color = Drawing.Color.FromArgb(20, 168, 120)
     Private ReadOnly ColorAlerta As Drawing.Color = Drawing.Color.FromArgb(217, 119, 6)
@@ -139,14 +139,14 @@ Public Class Form1
         Me.Text = "Gestión de Antimicrobianos"
         AcercaDe.AgregarPie(Panel1)
         Dim btnSesion As New Button With {.Text = "Cerrar sesión", .Dock = DockStyle.Bottom, .Height = 44, .FlatStyle = FlatStyle.Flat,
-                                          .BackColor = Drawing.Color.FromArgb(9, 75, 140), .ForeColor = Drawing.Color.White, .Cursor = Cursors.Hand,
+                                          .BackColor = Tema.Presionado, .ForeColor = Drawing.Color.White, .Cursor = Cursors.Hand,
                                           .Font = New Drawing.Font("Segoe UI", 9.5F, Drawing.FontStyle.Bold)}
         btnSesion.FlatAppearance.BorderSize = 0
         AddHandler btnSesion.Click, Sub(s, a)
                                         If MessageBox.Show("¿Cerrar la sesión y volver al inicio de sesión?", "Cerrar sesión",
                                                            MessageBoxButtons.YesNo, MessageBoxIcon.Question) = DialogResult.Yes Then Application.Restart()
                                     End Sub
-        Dim cajaSesion As New Panel With {.Dock = DockStyle.Bottom, .Height = 52, .Padding = New Padding(12, 4, 12, 4), .BackColor = Drawing.Color.FromArgb(11, 58, 107)}
+        Dim cajaSesion As New Panel With {.Dock = DockStyle.Bottom, .Height = 52, .Padding = New Padding(12, 4, 12, 4), .BackColor = Tema.Oscuro}
         btnSesion.Dock = DockStyle.Fill
         cajaSesion.Controls.Add(btnSesion)
         Panel1.Controls.Add(cajaSesion)
@@ -458,10 +458,10 @@ Public Class Form1
                 Dim b As Button = CType(ctrl, Button)
                 If b Is btn Then
                     b.BackColor = Drawing.Color.FromArgb(239, 246, 255)
-                    b.ForeColor = Drawing.Color.FromArgb(11, 58, 107)
+                    b.ForeColor = Tema.Oscuro
                     b.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)
                 Else
-                    b.BackColor = Drawing.Color.FromArgb(11, 58, 107)
+                    b.BackColor = Tema.Oscuro
                     b.ForeColor = Drawing.Color.White
                     b.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Regular)
                 End If
@@ -675,6 +675,17 @@ Public Class Form1
         panelConfig.Controls.Add(btnGestionUsuarios)
         panelConfig.Controls.Add(btnRespaldarBD)
         panelConfig.Controls.Add(btnRestaurarBD)
+
+        Dim selectorColor As Control = Tema.Selector(Function()
+                                                         Using con As New SQLiteConnection(cadenaConexion)
+                                                             con.Open()
+                                                             Using cmd As New SQLiteCommand("SELECT RutaLogo FROM Configuracion WHERE Id = 1", con)
+                                                                 Return Convert.ToString(cmd.ExecuteScalar())
+                                                             End Using
+                                                         End Using
+                                                     End Function)
+        selectorColor.Location = New Point(30, 415)
+        panelConfig.Controls.Add(selectorColor)
     End Sub
 
     Private Sub CargarConfiguracionActual()
@@ -1088,8 +1099,8 @@ Public Class Form1
 
         DataGridView1.EnableHeadersVisualStyles = False
         DataGridView1.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None
-        DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Drawing.Color.FromArgb(11, 58, 107)
-        DataGridView1.ColumnHeadersDefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(11, 58, 107)
+        DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Tema.Oscuro
+        DataGridView1.ColumnHeadersDefaultCellStyle.SelectionBackColor = Tema.Oscuro
         DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Drawing.Color.White
         DataGridView1.ColumnHeadersDefaultCellStyle.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Bold)
         DataGridView1.ColumnHeadersDefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleLeft
@@ -1101,7 +1112,7 @@ Public Class Form1
         DataGridView1.DefaultCellStyle.ForeColor = Drawing.Color.FromArgb(30, 41, 59)
         DataGridView1.DefaultCellStyle.WrapMode = DataGridViewTriState.False
         DataGridView1.DefaultCellStyle.Padding = New Padding(6, 4, 6, 4)
-        DataGridView1.DefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(191, 219, 254)
+        DataGridView1.DefaultCellStyle.SelectionBackColor = Tema.Seleccion
         DataGridView1.DefaultCellStyle.SelectionForeColor = Drawing.Color.FromArgb(15, 23, 42)
         DataGridView1.RowTemplate.Height = 40
         DataGridView1.AllowUserToResizeRows = False
@@ -2807,7 +2818,7 @@ Public Class Form1
     ' =========================================================
     Private Sub AplicarEstiloFluent()
         Panel1.Dock = DockStyle.Left
-        Panel1.BackColor = Drawing.Color.FromArgb(11, 58, 107)
+        Panel1.BackColor = Tema.Oscuro
         Panel1.Padding = New Padding(12, 12, 8, 12)
 
         Button1.Text = "🏠 Inicio"
@@ -2825,7 +2836,7 @@ Public Class Form1
                 Dim btn As Button = CType(control, Button)
                 btn.FlatStyle = FlatStyle.Flat
                 btn.FlatAppearance.BorderSize = 0
-                btn.BackColor = Drawing.Color.FromArgb(11, 58, 107)
+                btn.BackColor = Tema.Oscuro
                 btn.ForeColor = Drawing.Color.White
                 btn.Font = New Drawing.Font("Segoe UI", 10.0F, Drawing.FontStyle.Regular)
                 btn.TextAlign = Drawing.ContentAlignment.MiddleLeft
@@ -2833,8 +2844,8 @@ Public Class Form1
                 btn.Height = 42
                 btn.Dock = DockStyle.Top
                 btn.Margin = New Padding(0, 2, 0, 2)
-                btn.FlatAppearance.MouseOverBackColor = Drawing.Color.FromArgb(11, 92, 171)
-                btn.FlatAppearance.MouseDownBackColor = Drawing.Color.FromArgb(9, 75, 140)
+                btn.FlatAppearance.MouseOverBackColor = Tema.Principal
+                btn.FlatAppearance.MouseDownBackColor = Tema.Presionado
             End If
         Next
 

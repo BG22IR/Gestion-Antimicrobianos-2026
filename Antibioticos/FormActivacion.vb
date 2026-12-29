@@ -21,7 +21,7 @@
         Dim lblTit As New Label With {
             .Text = "🔐 Activación de Licencia",
             .Font = New Font("Segoe UI", 15, FontStyle.Bold),
-            .ForeColor = Drawing.Color.FromArgb(0, 102, 204),
+            .ForeColor = Tema.Principal,
             .Location = New Point(30, Y),
             .AutoSize = True
         }
@@ -100,7 +100,7 @@
         ' Botón Activar manual
         btnActivar.Text = "✔ Activar"
         btnActivar.Font = New Font("Segoe UI", 9.5F, FontStyle.Bold)
-        btnActivar.BackColor = Drawing.Color.FromArgb(0, 102, 204)
+        btnActivar.BackColor = Tema.Principal
         btnActivar.ForeColor = Drawing.Color.White
         btnActivar.FlatStyle = FlatStyle.Flat
         btnActivar.FlatAppearance.BorderSize = 0

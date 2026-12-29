@@ -96,7 +96,7 @@ Public Module Aspecto
         Using forma = Redondo(area, b.LogicalToDeviceUnits(10)), relleno As New SolidBrush(color1)
             e.Graphics.FillPath(relleno, forma)
             If b.Focused Then
-                Using borde As New Pen(Color.FromArgb(96, 165, 250), 2)
+                Using borde As New Pen(Tema.Claro, 2)
                     e.Graphics.DrawPath(borde, forma)
                 End Using
             End If

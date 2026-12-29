@@ -272,7 +272,7 @@ Public Module EditorRegistroAdminHelper
             .Text = "💾 Guardar",
             .Location = New Point(0, 102),
             .Size = New Size((ancho - 36) \ 2, 36),
-            .BackColor = Color.FromArgb(37, 99, 235),
+            .BackColor = Tema.Principal,
             .ForeColor = Color.White,
             .FlatStyle = FlatStyle.Flat,
             .Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)

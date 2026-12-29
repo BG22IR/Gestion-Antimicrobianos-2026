@@ -14,8 +14,13 @@ Public Module AspectoSuave
     End Sub
 
     Public Sub BarraDeTitulo(f As Form)
+        ' El mismo icono del programa en todas las ventanas
+        Try
+            f.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath)
+        Catch
+        End Try
         ' Colores en formato &HBBGGRR. En Windows 10 la llamada no tiene efecto
-        Dim fondo As Integer = &H6B3A0B
+        Dim fondo As Integer = Tema.Oscuro.R Or (CInt(Tema.Oscuro.G) << 8) Or (CInt(Tema.Oscuro.B) << 16)
         Dim letra As Integer = &HFFFFFF
         DwmSetWindowAttribute(f.Handle, 35, fondo, 4)
         DwmSetWindowAttribute(f.Handle, 36, letra, 4)
@@ -37,7 +42,7 @@ Public Module AspectoSuave
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
                 Dim r As New Rectangle(1, 1, marco.Width - 3, marco.Height - 3)
                 Using ruta As New GraphicsPath(), relleno As New SolidBrush(fondo),
-                      borde As New Pen(If(caja.Focused, Color.FromArgb(0, 122, 255), Color.FromArgb(209, 213, 219)), If(caja.Focused, 2.0F, 1.0F))
+                      borde As New Pen(If(caja.Focused, Tema.Claro, Color.FromArgb(209, 213, 219)), If(caja.Focused, 2.0F, 1.0F))
                     ruta.AddArc(r.Left, r.Top, 16, 16, 180, 90)
                     ruta.AddArc(r.Right - 16, r.Top, 16, 16, 270, 90)
                     ruta.AddArc(r.Right - 16, r.Bottom - 16, 16, 16, 0, 90)
