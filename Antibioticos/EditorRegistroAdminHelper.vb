@@ -61,7 +61,7 @@ Public Module EditorRegistroAdminHelper
         dgv.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42)
         dgv.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252)
         dgv.GridColor = Color.FromArgb(226, 232, 240)
-        dgv.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal
+        dgv.CellBorderStyle = DataGridViewCellBorderStyle.None
     End Sub
 
     Public Sub PintarCeldaAwareYNumeros(e As DataGridViewCellPaintingEventArgs, dgv As DataGridView)

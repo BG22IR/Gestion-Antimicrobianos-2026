@@ -13,6 +13,21 @@ Public Module AspectoSuave
         If c.Font.Name = "Segoe UI" AndAlso Familia <> "Segoe UI" Then c.Font = New Font(Familia, c.Font.Size, c.Font.Style)
     End Sub
 
+    ' Windows 11 redondea suave; en Windows 10 se recorta la ventana
+    Public Sub EsquinasRedondas(f As Form)
+        Dim redondo As Integer = 2
+        If DwmSetWindowAttribute(f.Handle, 33, redondo, 4) = 0 Then Return
+        Using ruta As New GraphicsPath()
+            Dim d As Integer = f.LogicalToDeviceUnits(24)
+            ruta.AddArc(0, 0, d, d, 180, 90)
+            ruta.AddArc(f.Width - d, 0, d, d, 270, 90)
+            ruta.AddArc(f.Width - d, f.Height - d, d, d, 0, 90)
+            ruta.AddArc(0, f.Height - d, d, d, 90, 90)
+            ruta.CloseFigure()
+            f.Region = New Region(ruta)
+        End Using
+    End Sub
+
     Public Sub BarraDeTitulo(f As Form)
         ' El mismo icono del programa en todas las ventanas
         Try

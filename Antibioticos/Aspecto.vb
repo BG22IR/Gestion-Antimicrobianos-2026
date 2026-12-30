@@ -50,6 +50,13 @@ Public Module Aspecto
                 If TypeOf c Is Button AndAlso c.BackColor <> Color.Transparent Then
                     AddHandler c.Paint, AddressOf PintarBoton
                     c.Invalidate()
+                ElseIf TypeOf c Is DataGridView Then
+                    Dim tabla = DirectCast(c, DataGridView)
+                    tabla.CellBorderStyle = DataGridViewCellBorderStyle.None
+                    tabla.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None
+                    tabla.BorderStyle = BorderStyle.None
+                    AddHandler tabla.RowPostPaint, AddressOf PintarSeparador
+                    tabla.Invalidate()
                 ElseIf TypeOf c Is GroupBox Then
                     AddHandler c.Paint, AddressOf PintarCaja
                     c.Invalidate()
@@ -162,6 +169,15 @@ Public Module Aspecto
                                     nota.Dispose()
                                 End Sub
         espera.Start()
+    End Sub
+
+    ' Una sola línea tenue entre filas, igual a cualquier tamaño de ventana
+    Private Sub PintarSeparador(sender As Object, e As DataGridViewRowPostPaintEventArgs)
+        Dim tabla = DirectCast(sender, DataGridView)
+        Using linea As New SolidBrush(Color.FromArgb(236, 239, 244))
+            e.Graphics.FillRectangle(linea, tabla.LogicalToDeviceUnits(10), e.RowBounds.Bottom - 1,
+                                     tabla.ClientSize.Width - tabla.LogicalToDeviceUnits(20), 1)
+        End Using
     End Sub
 
     Private Sub PintarCaja(sender As Object, e As PaintEventArgs)

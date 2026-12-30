@@ -3,12 +3,12 @@
 [Setup]
 AppId={{7C1B6F2A-4D3E-4A8B-9E51-2B6D0C9A7F14}
 AppName=Gestión de Antimicrobianos
-AppVersion=2.9.0
+AppVersion=2.11.1
 AppPublisher=Brandon Goldberg
 DefaultDirName=C:\Gestion de Antimicrobianos
 DefaultGroupName=Gestión de Antimicrobianos
 OutputDir=Salida
-OutputBaseFilename=Instalar_Antimicrobianos_2.9.0
+OutputBaseFilename=Instalar_Antimicrobianos_2.11.1
 SetupIconFile=favicon.ico
 UninstallDisplayIcon={app}\Antibioticos.exe
 ArchitecturesAllowed=x64compatible

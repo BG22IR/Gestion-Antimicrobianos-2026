@@ -3,4 +3,5 @@
   <Project Path="Instalar Antibmicrobianos/Instalar Antibmicrobianos.vdproj" Type="Installer">
     <Build />
   </Project>
+  <Project Path="PilotoWPF/PilotoWPF.vbproj" />
 </Solution>
