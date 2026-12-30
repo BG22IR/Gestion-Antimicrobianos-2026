@@ -9,107 +9,67 @@ Public Class FormLogin
 
     Private Sub FormLogin_Load(sender As Object, e As EventArgs) Handles MyBase.Load
         Me.Text = "Acceso al Sistema"
-        Me.ClientSize = New Size(406, 440)
+        Me.ClientSize = New Size(760, 460)
         Me.FormBorderStyle = FormBorderStyle.FixedDialog
         Me.MaximizeBox = False
         Me.MinimizeBox = False
-        Me.StartPosition = FormStartPosition.CenterScreen
         Me.BackColor = Drawing.Color.White
 
-        Dim pnlCard As New Panel With {
-            .Size = New Size(350, 390),
-            .BackColor = Drawing.Color.FromArgb(248, 250, 252)
-        }
-        pnlCard.Location = New Point((Me.ClientSize.Width - pnlCard.Width) \ 2, (Me.ClientSize.Height - pnlCard.Height) \ 2)
-        Me.Controls.Add(pnlCard)
+        Dim marca As Panel = Bienvenida.PanelMarca(340, 460)
+        marca.Location = New Point(0, 0)
 
-        Dim lblIcono As New Label With {
-            .Text = "🔐",
-            .Font = New Font("Segoe UI", 32.0F),
-            .Size = New Size(350, 55),
-            .Location = New Point(0, 15),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
+        Dim gris = Drawing.Color.FromArgb(100, 116, 139)
+        Dim lblTitulo As New Label With {.Text = "Bienvenido", .Location = New Point(400, 56), .AutoSize = True,
+                                         .Font = New Font("Segoe UI", 22.0F, FontStyle.Bold), .ForeColor = Drawing.Color.FromArgb(15, 23, 42)}
+        Dim lblSub As New Label With {.Text = "Inicia sesión para continuar", .Location = New Point(404, 108), .AutoSize = True,
+                                      .Font = New Font("Segoe UI", 10.5F), .ForeColor = gris}
+        Dim lblUser As New Label With {.Text = "Usuario", .Location = New Point(404, 154), .AutoSize = True, .Font = New Font("Segoe UI", 10.0F)}
+        Dim lblPass As New Label With {.Text = "Contraseña", .Location = New Point(404, 232), .AutoSize = True, .Font = New Font("Segoe UI", 10.0F)}
 
-        Dim lblTitulo As New Label With {
-            .Text = "Iniciar Sesión",
-            .Font = New Font("Segoe UI", 16.0F, FontStyle.Bold),
-            .ForeColor = Drawing.Color.FromArgb(15, 23, 42),
-            .Size = New Size(350, 30),
-            .Location = New Point(0, 75),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-
-        Dim lblSub As New Label With {
-            .Text = "Ingresa tus credenciales para continuar",
-            .Font = New Font("Segoe UI", 9.0F, FontStyle.Regular),
-            .ForeColor = Drawing.Color.FromArgb(100, 116, 139),
-            .Size = New Size(350, 20),
-            .Location = New Point(0, 105),
-            .TextAlign = ContentAlignment.MiddleCenter
-        }
-
-        Dim lblUser As New Label With {
-            .Text = "Usuario:",
-            .Location = New Point(30, 135),
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .AutoSize = True
-        }
-        txtUsuario.Location = New Point(30, 158)
-        txtUsuario.Size = New Size(290, 30)
-        txtUsuario.Font = New Font("Segoe UI", 11.0F)
-
-        Dim lblPass As New Label With {
-            .Text = "Contraseña:",
-            .Location = New Point(30, 200),
-            .Font = New Font("Segoe UI", 9.5F, FontStyle.Bold),
-            .AutoSize = True
-        }
-        txtPassword.Location = New Point(30, 223)
-        txtPassword.Size = New Size(290, 30)
-        txtPassword.Font = New Font("Segoe UI", 11.0F)
+        txtUsuario.Font = New Font("Segoe UI", 12.0F)
+        txtPassword.Font = New Font("Segoe UI", 12.0F)
         txtPassword.UseSystemPasswordChar = True
+        Dim cajaUsuario = AspectoSuave.CampoRedondeado(txtUsuario)
+        Dim cajaPassword = AspectoSuave.CampoRedondeado(txtPassword)
+        For Each caja In {cajaUsuario, cajaPassword}
+            caja.Dock = DockStyle.None
+            caja.Width = 312
+        Next
+        cajaUsuario.Location = New Point(404, 178)
+        cajaPassword.Location = New Point(404, 256)
 
-        lblError.Location = New Point(30, 258)
-        lblError.Size = New Size(290, 22)
-        lblError.Font = New Font("Segoe UI", 8.5F, FontStyle.Bold)
+        lblError.Location = New Point(404, 304)
+        lblError.Size = New Size(312, 22)
+        lblError.Font = New Font("Segoe UI", 9.0F, FontStyle.Bold)
         lblError.ForeColor = Drawing.Color.FromArgb(220, 38, 38)
-        lblError.TextAlign = ContentAlignment.MiddleCenter
         lblError.Visible = False
 
         btnIngresar.Text = "Entrar al Sistema"
-        btnIngresar.Location = New Point(30, 285)
-        btnIngresar.Size = New Size(290, 42)
+        btnIngresar.Location = New Point(404, 332)
+        btnIngresar.Size = New Size(312, 46)
         btnIngresar.BackColor = Tema.Principal
         btnIngresar.ForeColor = Drawing.Color.White
-        btnIngresar.Font = New Font("Segoe UI", 10.5F, FontStyle.Bold)
-        btnIngresar.FlatStyle = FlatStyle.Flat
-        btnIngresar.FlatAppearance.BorderSize = 0
-        btnIngresar.Cursor = Cursors.Hand
+        btnIngresar.Font = New Font("Segoe UI", 11.0F, FontStyle.Bold)
 
         btnSalir.Text = "Cancelar"
-        btnSalir.Location = New Point(30, 335)
-        btnSalir.Size = New Size(290, 32)
-        btnSalir.BackColor = Drawing.Color.Transparent
-        btnSalir.ForeColor = Drawing.Color.FromArgb(100, 116, 139)
-        btnSalir.Font = New Font("Segoe UI", 9.5F)
-        btnSalir.FlatStyle = FlatStyle.Flat
-        btnSalir.FlatAppearance.BorderSize = 0
-        btnSalir.Cursor = Cursors.Hand
+        btnSalir.Location = New Point(404, 388)
+        btnSalir.Size = New Size(312, 34)
+        btnSalir.BackColor = Drawing.Color.White
+        btnSalir.ForeColor = gris
+        btnSalir.Font = New Font("Segoe UI", 10.0F)
 
-        pnlCard.Controls.Add(lblIcono)
-        pnlCard.Controls.Add(lblTitulo)
-        pnlCard.Controls.Add(lblSub)
-        pnlCard.Controls.Add(lblUser)
-        pnlCard.Controls.Add(txtUsuario)
-        pnlCard.Controls.Add(lblPass)
-        pnlCard.Controls.Add(txtPassword)
-        pnlCard.Controls.Add(lblError)
-        pnlCard.Controls.Add(btnIngresar)
-        pnlCard.Controls.Add(btnSalir)
+        For Each boton In {btnIngresar, btnSalir}
+            boton.FlatStyle = FlatStyle.Flat
+            boton.FlatAppearance.BorderSize = 0
+            boton.Cursor = Cursors.Hand
+        Next
 
+        Me.Controls.AddRange(New Control() {marca, lblTitulo, lblSub, lblUser, cajaUsuario, lblPass, cajaPassword, lblError, btnIngresar, btnSalir})
         Me.AcceptButton = btnIngresar
         Me.CancelButton = btnSalir
+        Aspecto.Preparar(Me)
+        ' Centrar después de fijar el tamaño final
+        Me.CenterToScreen()
 
         Try
             ConfigDB.InicializarBaseDatos()

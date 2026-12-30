@@ -168,6 +168,7 @@ Public Class Form1
             End If
         End If
 
+        Bienvenida.Splash()
         Dim ventanaLogin As New FormLogin()
         ventanaLogin.StartPosition = FormStartPosition.CenterScreen
         If ventanaLogin.ShowDialog(Me) <> DialogResult.OK Then
@@ -722,6 +723,8 @@ Public Class Form1
                         Catch
                         End Try
                     End If
+                    ' Sin logo, el inicio muestra el icono del programa (no afecta los impresos)
+                    If picLogoInicio.Image Is Nothing Then picLogoInicio.Image = Bienvenida.IconoGrande()
                 End If
             End Using
         End Using
@@ -1093,7 +1096,7 @@ Public Class Form1
         DataGridView1.BackgroundColor = Drawing.Color.White
         DataGridView1.BorderStyle = BorderStyle.None
 
-        DataGridView1.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal
+        DataGridView1.CellBorderStyle = DataGridViewCellBorderStyle.None
         DataGridView1.GridColor = Drawing.Color.FromArgb(226, 232, 240)
         DataGridView1.RowHeadersVisible = False
 
@@ -1129,13 +1132,14 @@ Public Class Form1
         DataGridView1.ScrollBars = ScrollBars.Both
         DataGridView1.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False
         ' Tabla limpia: solo líneas horizontales y encabezado claro
-        DataGridView1.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal
+        DataGridView1.CellBorderStyle = DataGridViewCellBorderStyle.None
         DataGridView1.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None
         DataGridView1.GridColor = Drawing.Color.FromArgb(229, 231, 235)
         DataGridView1.ColumnHeadersDefaultCellStyle.BackColor = Drawing.Color.FromArgb(242, 242, 247)
         DataGridView1.ColumnHeadersDefaultCellStyle.SelectionBackColor = Drawing.Color.FromArgb(242, 242, 247)
         DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Drawing.Color.FromArgb(75, 85, 99)
         DataGridView1.ColumnHeadersDefaultCellStyle.SelectionForeColor = Drawing.Color.FromArgb(75, 85, 99)
+        DataGridView1.ClearSelection()
         DataGridView1.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells)
 
         Dim visibles = DataGridView1.Columns.Cast(Of DataGridViewColumn)().Where(Function(c) c.Visible).ToList()
@@ -1267,6 +1271,28 @@ Public Class Form1
                 g.DrawString(valor, fuenteBadge, brushTxt, rectBadge, sf)
             End Using
 
+            e.Handled = True
+            Return
+        End If
+
+        ' Aviso de Funcionamiento como píldoras
+        Dim nombreColumna As String = DataGridView1.Columns(e.ColumnIndex).Name
+        If nombreColumna = "Aviso" OrElse nombreColumna = "QuitarAviso" Then
+            e.PaintBackground(e.CellBounds, True)
+            Dim texto As String = Convert.ToString(e.Value)
+            If texto <> "—" AndAlso texto <> "" Then
+                Dim rect As New Rectangle(0, e.CellBounds.Y + 8, Math.Min(e.CellBounds.Width - 16, 130), e.CellBounds.Height - 16)
+                rect.X = e.CellBounds.X + ((e.CellBounds.Width - rect.Width) \ 2)
+                Dim fondo As Drawing.Color = If(texto = "Ver PDF", Tema.Principal, Drawing.Color.FromArgb(241, 245, 249))
+                Dim letra As Drawing.Color = If(texto = "Ver PDF", Drawing.Color.White,
+                                                If(texto = "Quitar", Drawing.Color.FromArgb(185, 28, 28), Drawing.Color.FromArgb(51, 65, 85)))
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias
+                Using ruta As GraphicsPath = CrearRutaRedondeada(rect, rect.Height \ 2), brocha As New SolidBrush(fondo),
+                      fuente As New Font("Segoe UI", 8.5F, FontStyle.Bold)
+                    e.Graphics.FillPath(brocha, ruta)
+                    TextRenderer.DrawText(e.Graphics, texto, fuente, rect, letra, TextFormatFlags.HorizontalCenter Or TextFormatFlags.VerticalCenter)
+                End Using
+            End If
             e.Handled = True
             Return
         End If
@@ -1427,7 +1453,7 @@ Public Class Form1
         dgvDetalleAware.DefaultCellStyle.WrapMode = DataGridViewTriState.True
         dgvDetalleAware.DefaultCellStyle.Padding = New Padding(6, 4, 6, 4)
         dgvDetalleAware.RowTemplate.Height = 44
-        dgvDetalleAware.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal
+        dgvDetalleAware.CellBorderStyle = DataGridViewCellBorderStyle.None
         dgvDetalleAware.GridColor = Drawing.Color.FromArgb(226, 232, 240)
         dgvDetalleAware.AlternatingRowsDefaultCellStyle.BackColor = Drawing.Color.FromArgb(248, 250, 252)
         pnlTablaAwareContainer.Controls.Add(dgvDetalleAware)
@@ -2566,7 +2592,7 @@ Public Class Form1
                             conexion.Open()
                             Using transaccion As SQLiteTransaction = conexion.BeginTransaction()
 
-                                For Each datos In filasValidas
+                                For Each datos As String() In filasValidas
                                     Select Case tablaDestino
                                         Case "Entradas"
                                             Dim fFecha As String = If(datos.Length > 0, datos(0).Trim(), DateTime.Now.ToString("dd/MM/yyyy HH:mm"))
