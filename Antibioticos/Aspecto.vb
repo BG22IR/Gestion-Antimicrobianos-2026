@@ -45,6 +45,7 @@ Public Module Aspecto
             Dim marca As Object = Nothing
             If Not listos.TryGetValue(c, marca) Then
                 listos.Add(c, True)
+                SinParpadeo(c)
                 AspectoSuave.Tipografia(c)
                 ' Los botones transparentes ya tienen su propio dibujo redondeado
                 If TypeOf c Is Button AndAlso c.BackColor <> Color.Transparent Then
@@ -55,6 +56,7 @@ Public Module Aspecto
                     tabla.CellBorderStyle = DataGridViewCellBorderStyle.None
                     tabla.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None
                     tabla.BorderStyle = BorderStyle.None
+                    EstiloTablas.Aplicar(tabla)
                     AddHandler tabla.RowPostPaint, AddressOf PintarSeparador
                     tabla.Invalidate()
                 ElseIf TypeOf c Is GroupBox Then
@@ -64,6 +66,13 @@ Public Module Aspecto
             End If
             Revisar(c)
         Next
+    End Sub
+
+    Public Sub SinParpadeo(c As Control)
+        If TypeOf c Is Panel OrElse TypeOf c Is GroupBox OrElse TypeOf c Is DataGridView OrElse
+           TypeOf c Is Label OrElse TypeOf c Is PictureBox Then
+            GetType(Control).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance Or System.Reflection.BindingFlags.NonPublic).SetValue(c, True)
+        End If
     End Sub
 
     Private Function Fondo(c As Control) As Color

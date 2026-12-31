@@ -2,6 +2,19 @@ Imports System.Text.RegularExpressions
 
 ' Entiende las distintas formas en que se ha escrito una caducidad (JUL 28, 08/2027, junio 2028...)
 Public Module ReglasCaducidad
+    Public ReadOnly Meses As String() = {"ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"}
+
+    ' Formato único: ENE 27
+    Public Function Texto(d As Date) As String
+        Return Meses(d.Month - 1) & " " & (d.Year Mod 100).ToString("00")
+    End Function
+
+    ' Unifica lo escrito; si no se entiende, se deja igual
+    Public Function Normal(escrito As String) As String
+        Dim d = Fecha(escrito)
+        Return If(d.HasValue, Texto(d.Value), escrito)
+    End Function
+
     ' Devuelve el último día del mes de caducidad, o Nothing si no se entiende
     Public Function Fecha(texto As String) As Date?
         Dim t As String = If(texto, "").Trim().ToLower()

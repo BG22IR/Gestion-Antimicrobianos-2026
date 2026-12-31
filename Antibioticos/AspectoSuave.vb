@@ -49,6 +49,7 @@ Public Module AspectoSuave
         caja.Location = New Point(10, 8)
         caja.Width = marco.Width - 20
         marco.Controls.Add(caja)
+        Aspecto.SinParpadeo(marco)
 
         AddHandler marco.Paint,
             Sub(s, e)

@@ -13,7 +13,7 @@ Public Class FormEntrada
                 Campo("Código *", txtCodigo), Campo("Denominación genérica", txtGenerico),
                 Campo("Denominación distintiva", txtDistintivo), Campo("Presentación", txtPresentacion),
                 Campo("Clasificación AWaRe", txtAware), Campo("Lote *", txtLote),
-                Campo("Caducidad *", txtCaducidad), Campo("Existencia", txtExistencia)),
+                Campo("Caducidad (mes y año) *", New SelectorCaducidad(txtCaducidad)), Campo("Existencia", txtExistencia)),
             Grupo("II. Datos del proveedor",
                 Campo("Nombre del proveedor *", cmbProveedor), Campo("RFC *", txtRFC),
                 Campo("Dirección *", txtDireccion), Campo("Factura *", txtFactura)),
@@ -70,9 +70,9 @@ Public Class FormEntrada
         Try
             Using conexion As New SQLiteConnection(ConfigDB.CadenaConexion)
                 conexion.Open()
-                Dim consulta As String = "SELECT RFC, Direccion FROM Proveedores WHERE Proveedor = @prov"
+                Dim consulta As String = "SELECT RFC, Direccion FROM Proveedores WHERE TRIM(Proveedor) = @prov COLLATE NOCASE"
                 Using comando As New SQLiteCommand(consulta, conexion)
-                    comando.Parameters.AddWithValue("@prov", cmbProveedor.Text.Trim().ToUpper())
+                    comando.Parameters.AddWithValue("@prov", cmbProveedor.Text.Trim())
                     Using lector As SQLiteDataReader = comando.ExecuteReader()
                         If lector.Read() Then
                             txtRFC.Text = If(IsDBNull(lector("RFC")), "", lector("RFC").ToString())

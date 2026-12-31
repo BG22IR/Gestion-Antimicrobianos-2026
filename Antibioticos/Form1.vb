@@ -406,9 +406,10 @@ Public Class Form1
 
         Using bmpNueva As New Bitmap(bmpVistaAnterior.Width, bmpVistaAnterior.Height, PixelFormat.Format32bppPArgb)
             Dim area As New Rectangle(0, 0, bmpNueva.Width, bmpNueva.Height)
-            picFadeOverlay.Visible = False
-            pnlContenedorVistas.DrawToBitmap(bmpNueva, area)
-            picFadeOverlay.Visible = True
+            Using brocha As New SolidBrush(pnlContenedorVistas.BackColor), g As Graphics = Graphics.FromImage(bmpNueva)
+                g.FillRectangle(brocha, area)
+            End Using
+            nuevoControl.DrawToBitmap(bmpNueva, nuevoControl.Bounds)
 
             ' Fundido: la vista nueva aparece mientras la anterior se desvanece
             Dim opacidad As Single = 1.0F
@@ -959,9 +960,9 @@ Public Class Form1
         pnlHeaderTabla.Controls.Add(lblContadorRegistros)
         pnlHeaderTabla.Controls.Add(flpAccionesTabla)
 
-        pnlModuloTablas.Controls.Add(DataGridView1)
-        DataGridView1.Dock = DockStyle.Fill
-        DataGridView1.BringToFront()
+        Dim tarjetaTabla As Panel = EstiloTablas.Tarjeta(DataGridView1)
+        pnlModuloTablas.Controls.Add(tarjetaTabla)
+        tarjetaTabla.BringToFront()
         HabilitarDobleBuffer(DataGridView1)
     End Sub
 
@@ -1082,6 +1083,7 @@ Public Class Form1
 
     Private Sub ActualizarHeaderModulo(titulo As String)
         AcomodarColumnas()
+        EstiloTablas.Resumen(DataGridView1)
         txtBuscadorTabla.Clear()
         lblTituloModuloTabla.Text = titulo
         lblContadorRegistros.Text = "Total de registros: " & DataGridView1.Rows.Count.ToString("N0")
@@ -1140,6 +1142,7 @@ Public Class Form1
         DataGridView1.ColumnHeadersDefaultCellStyle.ForeColor = Drawing.Color.FromArgb(75, 85, 99)
         DataGridView1.ColumnHeadersDefaultCellStyle.SelectionForeColor = Drawing.Color.FromArgb(75, 85, 99)
         DataGridView1.ClearSelection()
+        EstiloTablas.Aplicar(DataGridView1)
         DataGridView1.AutoResizeColumns(DataGridViewAutoSizeColumnsMode.AllCells)
 
         Dim visibles = DataGridView1.Columns.Cast(Of DataGridViewColumn)().Where(Function(c) c.Visible).ToList()
@@ -1211,6 +1214,13 @@ Public Class Form1
         End Try
     End Sub
 
+    ' Solo cambia cómo se ve; el registro guardado no se altera
+    Private Sub DataGridView1_FormatoCaducidad(sender As Object, e As DataGridViewCellFormattingEventArgs) Handles DataGridView1.CellFormatting
+        If e.ColumnIndex < 0 OrElse e.Value Is Nothing OrElse DataGridView1.Columns(e.ColumnIndex).Name <> "Caducidad" Then Return
+        e.Value = ReglasCaducidad.Normal(e.Value.ToString())
+        e.FormattingApplied = True
+    End Sub
+
     Private Sub DataGridView1_CellMouseEnter(sender As Object, e As DataGridViewCellEventArgs) Handles DataGridView1.CellMouseEnter
         If e.RowIndex >= 0 Then DataGridView1.Rows(e.RowIndex).DefaultCellStyle.BackColor = Drawing.Color.FromArgb(230, 240, 252)
     End Sub
@@ -1252,23 +1262,20 @@ Public Class Form1
             g.PixelOffsetMode = PixelOffsetMode.HighQuality
             g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit
 
-            Dim rectBadge As New Rectangle(e.CellBounds.X + 8, e.CellBounds.Y + 9, e.CellBounds.Width - 17, 24)
+            Dim rectBadge As New Rectangle(e.CellBounds.X + 8, e.CellBounds.Y + (e.CellBounds.Height - 24) \ 2, e.CellBounds.Width - 17, 24)
             If rectBadge.Width > 120 Then rectBadge.Width = 120
             rectBadge.X = e.CellBounds.X + ((e.CellBounds.Width - rectBadge.Width) \ 2)
 
-            Using path As GraphicsPath = CrearRutaRedondeada(rectBadge, 6)
+            Using path As GraphicsPath = CrearRutaRedondeada(rectBadge, rectBadge.Height \ 2)
                 Using brushFondo As New SolidBrush(colorFondo)
                     g.FillPath(brushFondo, path)
-                End Using
-                Using penBadge As New Pen(colorBorde, 1.0F)
-                    g.DrawPath(penBadge, path)
                 End Using
             End Using
 
             Using fuenteBadge As New Font("Segoe UI", 8.5F, FontStyle.Bold),
                   sf As New StringFormat With {.Alignment = StringAlignment.Center, .LineAlignment = StringAlignment.Center},
                   brushTxt As New SolidBrush(colorTexto)
-                g.DrawString(valor, fuenteBadge, brushTxt, rectBadge, sf)
+                g.DrawString("● " & valor, fuenteBadge, brushTxt, rectBadge, sf)
             End Using
 
             e.Handled = True
@@ -2273,7 +2280,7 @@ Public Class Form1
             Dim fechaCelda As String = (fechaSolo & " " & horaSolo).Trim()
 
             Dim loteVal As String = fila("Lote").ToString().Trim()
-            Dim cadVal As String = fila("Caducidad").ToString().Trim()
+            Dim cadVal As String = ReglasCaducidad.Normal(fila("Caducidad").ToString().Trim())
             Dim loteCadStr As String = "Lote: " & loteVal & " · Cad: " & cadVal
 
             Dim exisVal As Double = If(fila.Table.Columns.Contains("Existencia") AndAlso Not IsDBNull(fila("Existencia")), Convert.ToDouble(fila("Existencia")), 0)

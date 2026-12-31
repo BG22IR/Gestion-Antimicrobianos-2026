@@ -63,7 +63,7 @@ Partial Public Class FormSalida
             If toma <= 0 Then Continue For
             partes.Add(New Linea With {.Codigo = codigo, .Generico = txtGenerico.Text.Trim(), .Distintivo = txtDistintivo.Text.Trim(),
                                        .Presentacion = txtPresentacion.Text.Trim(), .Aware = txtAware.Text.Trim(),
-                                       .Lote = l.Lote, .Cad = l.Caducidad, .Cant = toma})
+                                       .Lote = l.Lote, .Cad = ReglasCaducidad.Normal(l.Caducidad), .Cant = toma})
             falta -= toma
         Next
 

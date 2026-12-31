@@ -1,6 +1,6 @@
 ' Versión y autor del programa. Para una versión nueva, cambia solo estas líneas.
 Public Module AcercaDe
-    Public Const Version As String = "2.11.1"
+    Public Const Version As String = "2.15.0"
     Public Const Autor As String = "Brandon Goldberg"
     Private Const Anio As String = "2026"
 

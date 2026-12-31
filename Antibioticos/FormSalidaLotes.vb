@@ -30,7 +30,7 @@ Partial Public Class FormSalida
                 cmd.Parameters.AddWithValue("@c", txtCodigo.Text.Trim())
                 Using r = cmd.ExecuteReader()
                     While r.Read()
-                        cmbLotes.Items.Add(New LoteDisponible With {.Lote = r(0).ToString(), .Caducidad = r(1).ToString(), .Quedan = Convert.ToDouble(r(2))})
+                        cmbLotes.Items.Add(New LoteDisponible With {.Lote = r(0).ToString(), .Caducidad = ReglasCaducidad.Normal(r(1).ToString()), .Quedan = Convert.ToDouble(r(2))})
                     End While
                 End Using
             End Using

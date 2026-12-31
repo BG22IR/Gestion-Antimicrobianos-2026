@@ -29,7 +29,7 @@ Partial Public Class FormEntrada
         End If
         Dim vence = ReglasCaducidad.Fecha(txtCaducidad.Text)
         If Not vence.HasValue Then
-            Avisar("Escribe la caducidad como MM/AAAA, por ejemplo 08/2027.")
+            Avisar("Elige el mes y el año de caducidad.")
             Return False
         End If
         If vence.Value < Date.Today Then
@@ -39,7 +39,7 @@ Partial Public Class FormEntrada
 
         lista.Agregar(New Linea With {.Codigo = txtCodigo.Text.Trim(), .Generico = txtGenerico.Text.Trim(), .Distintivo = txtDistintivo.Text.Trim(),
                                       .Presentacion = txtPresentacion.Text.Trim(), .Aware = txtAware.Text.Trim(),
-                                      .Lote = txtLote.Text.Trim().ToUpper(), .Cad = vence.Value.ToString("MM'/'yyyy"), .Cant = cant})
+                                      .Lote = txtLote.Text.Trim().ToUpper(), .Cad = ReglasCaducidad.Texto(vence.Value), .Cant = cant})
         ' Se conserva el producto para capturar su siguiente lote
         txtLote.Clear()
         txtCaducidad.Clear()
@@ -64,6 +64,9 @@ Partial Public Class FormEntrada
                 con.Open()
                 Using tr As SQLiteTransaction = con.BeginTransaction()
                     Dim fecha = Date.Now.ToString("dd/MM/yyyy HH:mm")
+                    ' Si ya existe con otras mayúsculas, se usa ese nombre y no se duplica
+                    Dim existente = Convert.ToString(Ejecutar(con, tr, "SELECT Proveedor FROM Proveedores WHERE TRIM(Proveedor) = @0 COLLATE NOCASE", proveedor))
+                    If existente <> "" Then proveedor = existente
                     Ejecutar(con, tr, "INSERT INTO Proveedores (Proveedor, RFC, Direccion) VALUES (@0,@1,@2) ON CONFLICT(Proveedor) DO UPDATE SET RFC = @1, Direccion = @2", proveedor, rfc, direccion)
 
                     For Each l In lista.Lineas
